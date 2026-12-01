@@ -1,0 +1,2 @@
+# Preserve the official vendored bundle byte for byte.
+vendor/supabase-2.120.0.js -text -whitespace

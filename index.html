@@ -6,8 +6,8 @@
   <meta name="color-scheme" content="light">
   <meta name="theme-color" content="#234d38">
   <title>Meal Match</title>
-  <meta name="description" content="Deine eigenen Rezepte und dein Vorrat. Statisch, lokal und als Datei übertragbar.">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self'; worker-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'none'">
+  <meta name="description" content="Deine Rezepte, dein Vorrat und dein Einkauf. Auf Handy und PC automatisch synchronisiert.">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://fhclqhuuvepgkpthgmva.supabase.co wss://fhclqhuuvepgkpthgmva.supabase.co; worker-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'none'">
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='9' fill='%23234d38'/%3E%3Cpath d='M6 15h20a10 10 0 0 1-20 0ZM12 7v4m4-5v5m4-4v4' fill='none' stroke='%23d7f1a7' stroke-width='2' stroke-linecap='round'/%3E%3C/svg%3E">
   <style>
 :root{--bg:#f6f5f0;--paper:#fffefb;--ink:#203c32;--muted:#687462;--green:#224c3c;--lime:#e1edca;--line:#e4e7dd;--soft:#edf3e8;--amber:#9a5b25;--amber-bg:#fbf0df;--red:#aa493d;--radius:20px;--shadow:0 8px 30px #203c3205}
@@ -257,6 +257,15 @@ html:has(dialog[open]){overflow:hidden}
 .discard-prompt p{font-size:14px;margin:0 0 8px;font-weight:600}
 .discard-prompt>div{display:flex;gap:8px}.discard-prompt .button{font-size:13px;min-height:44px}
 @media(max-width:720px),(max-width:960px) and (max-height:500px){.discard-prompt{padding:calc(10px + env(safe-area-inset-top)) 16px 10px}.discard-prompt+.modal-head{padding-top:12px}}
+
+.cloud-card{max-width:480px;margin:36px auto;padding:26px;border:1px solid var(--line);border-radius:16px;background:#fff}
+.cloud-card h2{margin:8px 0 12px}.cloud-card p{color:var(--muted);font-size:14px;line-height:1.6}
+.cloud-card form{display:flex;flex-direction:column;gap:8px}.cloud-card label{margin-top:8px;font-size:14px;font-weight:650}
+.cloud-card form>.button{margin-top:12px}.cloud-card .text-button{justify-content:center}
+.cloud-notice{display:flex;align-items:center;gap:14px;padding:12px 14px;margin:0 0 16px;border:1px solid var(--line);border-radius:12px;background:#f8fbf2}
+.cloud-notice p{flex:1;margin:0;font-size:13px;line-height:1.5}.cloud-notice.attention{background:#fff5e6;border-color:#e9d8bd}
+.conflict-stands{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:18px 0}.conflict-stands section{padding:14px;border:1px solid var(--line);border-radius:12px;background:var(--bg)}
+@media(max-width:720px),(max-width:960px) and (max-height:500px){.cloud-card{margin:18px 0;padding:20px}.cloud-card h2{font-size:24px}.cloud-notice{align-items:flex-start;flex-wrap:wrap;gap:8px}.cloud-notice p{flex-basis:100%}.conflict-stands{grid-template-columns:minmax(0,1fr)}.file-meta #file-name{max-width:100%}}
   </style>
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
@@ -264,6 +273,9 @@ html:has(dialog[open]){overflow:hidden}
   <meta name="mobile-web-app-capable" content="yes">
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png">
+  <script src="./vendor/supabase-2.120.0.js" defer></script>
+  <script src="./sync-core.js" defer></script>
+  <script src="./cloud.js" defer></script>
   <script src="./pwa.js" defer></script>
 </head>
 <body>
@@ -274,7 +286,7 @@ html:has(dialog[open]){overflow:hidden}
       <nav class="nav" aria-label="Hauptnavigation" id="navigation"></nav>
       <div class="sidebar-footer"><div class="pwa-tools"><span id="pwa-status" class="pwa-ready" role="status" hidden></span></div><div class="local-note"><span>Deine Rezepte. Deine Datei.</span>Einfach kochen, clever einkaufen.</div></div>
     </aside>
-    <main class="main"><div class="file-bar"><div class="file-meta"><span class="file-symbol" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9Zm0 0v6h6M8 13h8m-8 4h5"/></svg></span><div class="file-copy"><strong id="file-name">Noch keine Datei</strong><span id="file-status" role="status" aria-live="polite"></span></div><button class="icon-button file-undo" data-action="undo" aria-label="Letzte Änderung rückgängig machen" title="Rückgängig (Strg+Z)" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9h9a7 7 0 0 1 0 14M4 9l5-5m-5 5 5 5" transform="translate(0 -2)"/></svg></button></div><div class="file-actions"><button class="button primary" data-action="save-file"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 4 4L19 6"/></svg>Speichern</button><details class="file-menu" id="file-menu"><summary class="icon-button" aria-label="Datei und App"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="19" cy="12" r="1.5"/></svg></summary><div class="file-menu-panel"><p>Datei &amp; App</p><button class="button" data-action="load-file">JSON laden</button><button class="button" data-action="download-data">JSON herunterladen</button><button class="button" data-pwa-action="install">App installieren</button><button class="button" data-pwa-action="update" hidden>App aktualisieren</button></div></details></div></div><div id="file-error" class="file-error" role="alert" hidden><p id="file-error-message"></p><button class="icon-button" data-action="dismiss-file-error" aria-label="Dateihinweis schließen"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div><div id="app"></div></main>
+    <main class="main"><div class="file-bar"><div class="file-meta"><span class="file-symbol" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9Zm0 0v6h6M8 13h8m-8 4h5"/></svg></span><div class="file-copy"><strong id="file-name">Noch keine Datei</strong><span id="file-status" role="status" aria-live="polite"></span></div><button class="icon-button file-undo" data-action="undo" aria-label="Letzte Änderung rückgängig machen" title="Rückgängig (Strg+Z)" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9h9a7 7 0 0 1 0 14M4 9l5-5m-5 5 5 5" transform="translate(0 -2)"/></svg></button></div><div class="file-actions"><button class="button primary" data-action="save-file"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 4 4L19 6"/></svg>Speichern</button><details class="file-menu" id="file-menu"><summary class="icon-button" aria-label="Datei und App"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="19" cy="12" r="1.5"/></svg></summary><div class="file-menu-panel"><p>Datei &amp; App</p><button class="button" data-cloud-action="login">Anmelden</button><button class="button" data-cloud-action="account" hidden>Dein Konto</button><button class="button" data-action="load-file">JSON laden</button><button class="button" data-action="download-data">JSON herunterladen</button><button class="button" data-pwa-action="install">App installieren</button><button class="button" data-pwa-action="update" hidden>App aktualisieren</button></div></details></div></div><div id="file-error" class="file-error" role="alert" hidden><p id="file-error-message"></p><button class="icon-button" data-action="dismiss-file-error" aria-label="Dateihinweis schließen"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div><section id="cloud-panel" aria-live="polite"></section><div id="app"></div></main>
   </div>
   <input type="file" accept=".json,application/json" id="data-file-input" class="visually-hidden" aria-label="Meal-Match-Datei laden">
   <dialog id="modal" aria-labelledby="modal-title"></dialog>
@@ -539,6 +551,7 @@ html:has(dialog[open]){overflow:hidden}
     el.classList.toggle('file-dirty',!same&&!fileMeta.busy);
     document.querySelectorAll('[data-action="save-file"]').forEach(button=>{button.disabled=fileMeta.busy||same;button.title=same?'Keine neuen Änderungen':fileMeta.name+' als vollständige JSON herunterladen';});
     document.querySelectorAll('[data-action="download-data"],[data-action="load-file"]').forEach(button=>button.disabled=fileMeta.busy);
+    window.MealMatchSync?.renderStatus();
   }
   function commit({invalidate=true,render=true,history=true}={}){
     const changed=fingerprint(state)!==fingerprint(committedState);
@@ -550,6 +563,7 @@ html:has(dialog[open]){overflow:hidden}
     if(invalidate){valueRun++;ui.value=null;ui.valueBusy=false;ui.valueProgress='';}
     if(render)renderApp();else updateFileStatus();
     if(changed&&history)toast('Änderung übernommen.');
+    window.dispatchEvent?.(new CustomEvent('meal-match:change'));
   }
   function toast(message){
     const el=document.getElementById('toast');
@@ -931,7 +945,7 @@ html:has(dialog[open]){overflow:hidden}
       const id=form.dataset.id||uid('r');if(!form.dataset.id&&state.recipes.length>=300)throw new Error('Es sind höchstens 300 Gerichte möglich.');
       const r={...old,id,name,subtitle,notes,items:rows.map(row=>{const ingredientId=ensureIngredient(row.name).id;return{...old?.items.find(item=>item.ingredientId===ingredientId),ingredientId,role:row.role};})};
       const index=state.recipes.findIndex(value=>value.id===id);if(index===-1)state.recipes.push(r);else state.recipes[index]=r;
-      modal.close();commit();openDetail(id);toast('Rezept übernommen. Speichere deine Änderungen als JSON.');
+      modal.close();commit();openDetail(id);toast(window.MealMatchSync?'Rezept übernommen. Änderungen werden automatisch gespeichert.':'Rezept übernommen. Speichere deine Änderungen als JSON.');
     }catch(error){errorEl.textContent=error.message;}
   }
 
@@ -959,9 +973,10 @@ html:has(dialog[open]){overflow:hidden}
   function acceptImport(text,name='meal-match.json'){
     // Erst vollständig prüfen. Bis zur Bestätigung bleiben Daten und Dateiname unverändert.
     const next=readDocument(text),filename=jsonFilename(name);
-    if(isDirty()){
+    const cloudReplace=Boolean(window.MealMatchSync?.connected()&&(state.ingredients.length||state.recipes.length));
+    if(isDirty()||cloudReplace){
       ui.pendingImport={state:next,name:filename};
-      showModal(modalHeader('Ungespeicherte Änderungen')+'<div class="modal-body"><p>Die neue JSON ersetzt deinen aktuellen Stand vollständig. Deine ungespeicherten Änderungen gehen dabei verloren.</p><p class="muted">Wenn du sie behalten möchtest, brich ab und klicke zuerst auf Speichern.</p><div class="import-summary"><strong>'+esc(filename)+'</strong>'+next.recipes.length+' Rezepte · '+next.ingredients.length+' Zutaten</div><div class="modal-footer"><button class="button" data-action="cancel-import">Aktuellen Stand behalten</button><button class="button primary" data-action="confirm-import">'+icon('upload')+'JSON laden</button></div></div>','import-confirm');return false;
+      showModal(modalHeader(cloudReplace?'Datenstand ersetzen?':'Ungespeicherte Änderungen')+'<div class="modal-body"><p>Die neue JSON ersetzt deinen aktuellen Stand vollständig.'+(cloudReplace?' Nach der Übernahme wird dieser Stand auch mit deinen anderen Geräten abgeglichen.':' Deine ungespeicherten Änderungen gehen dabei verloren.')+'</p><p class="muted">Wenn du den bisherigen Stand behalten möchtest, brich ab und lade zuerst eine JSON-Sicherung über das Menü herunter.</p><div class="import-summary"><strong>'+esc(filename)+'</strong>'+next.recipes.length+' Rezepte · '+next.ingredients.length+' Zutaten</div><div class="modal-footer"><button class="button" data-action="cancel-import">Aktuellen Stand behalten</button><button class="button primary" data-action="confirm-import">'+icon('upload')+'JSON laden</button></div></div>','import-confirm');return false;
     }
     return applyImport(next,filename);
   }
@@ -1109,7 +1124,7 @@ html:has(dialog[open]){overflow:hidden}
     else if(action==='confirm-import'){const pending=ui.pendingImport;if(pending)applyImport(pending.state,pending.name);}
     else if(action==='dismiss-file-error')clearFileError();
     else if(action==='load-file')loadFile();
-    else if(action==='save-file')saveFile();
+    else if(action==='save-file'){if(window.MealMatchSync)window.MealMatchSync.syncNow();else saveFile();}
     else if(action==='download-data')downloadData();
     else if(action==='toggle-detail-role')toggleDetailRole(id,button.dataset.ingredient);
     else if(action==='add-ingredient-shopping')addIngredientShopping(id,button.dataset.recipe);
@@ -1179,7 +1194,7 @@ html:has(dialog[open]){overflow:hidden}
 
   modal.addEventListener('cancel',event=>{event.preventDefault();closeDialog();});
   modal.addEventListener('close',()=>{ui.dialogBaseline='';});
-  window.addEventListener('beforeunload',event=>{if(isDirty()){event.preventDefault();event.returnValue='';}});
+  window.addEventListener('beforeunload',event=>{if(window.MealMatchSync?!window.MealMatchSync.canReload():isDirty()){event.preventDefault();event.returnValue='';}});
   if(['gerichte','vorrat','einkauf'].includes(location.hash.slice(1)))ui.tab=location.hash.slice(1);
   function updateVisualViewport(){
     const viewport=window.visualViewport;
@@ -1192,7 +1207,27 @@ html:has(dialog[open]){overflow:hidden}
   updateVisualViewport();
   renderApp();
   updateFileStatus();
-  window.MealMatchPWA={canReload:()=>!isDirty()};
+  window.MealMatchBridge={
+    state:()=>JSON.parse(JSON.stringify(state)),validate:validateState,fingerprint,empty:createInitialState,
+    meaningful:()=>fingerprint(state)!==fingerprint(createInitialState()),
+    applyCloud(data){
+      const next=validateState(data);state=next;resetHistory();fileMeta.savedFingerprint=fingerprint(state);fileMeta.lastAction='Cloud geladen';
+      ui.pendingImport=null;ui.pendingRemoval=null;ui.value=null;ui.valueBusy=false;ui.dialogTrail=[];valueRun++;revision++;
+      modal.close();clearFileError();renderApp();
+    },
+    clear(){
+      state=createInitialState();resetHistory();fileMeta.savedFingerprint=fingerprint(state);fileMeta.hasFile=false;fileMeta.name='meal-match.json';
+      ui.pendingImport=null;ui.pendingRemoval=null;ui.value=null;ui.valueBusy=false;ui.dialogTrail=[];valueRun++;revision++;
+      modal.close();clearFileError();renderApp();
+    },
+    ackCloud(){fileMeta.savedFingerprint=fingerprint(state);fileMeta.lastAction='Cloud gespeichert';},
+    fileBusy:()=>fileMeta.busy,dialogOpen:()=>modal.open,
+    dialogDirty:()=>Boolean(modal.open&&ui.dialogBaseline&&dialogFingerprint()!==ui.dialogBaseline),
+    dialog:(title,body)=>showModal(modalHeader(title)+'<div class="modal-body">'+body+'</div>','cloud'),
+    closeDialog:()=>closeDialog(true),toast,loadFile,
+    exportJSON:(data,name)=>downloadText(jsonFilename(name),serializeState(data),'application/json;charset=utf-8')
+  };
+  window.MealMatchPWA={canReload:()=>window.MealMatchSync?window.MealMatchSync.canReload():!isDirty()};
   </script>
 </body>
 </html>

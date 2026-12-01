@@ -1,4 +1,4 @@
-/* This PWA stores only static application assets. Meal Match data stays in JSON. */
+/* The service worker caches static assets; account data lives in IndexedDB and Supabase. */
 (() => {
   'use strict';
   const status={ready:false,registration:null,prompt:null,installed:false,updating:false,starting:false,bound:false,error:false};
@@ -36,7 +36,7 @@
       : '<li>Öffne die Website in <strong>Chrome oder Edge</strong>.</li><li>Wähle <strong>App installieren</strong> im Browsermenü oder das Installationssymbol in der Adressleiste.</li><li>Öffne Meal Match über das neue App-Symbol.</li>';
     const local=location.protocol==='file:'||!window.isSecureContext;
     const readiness=local?'Die Installation funktioniert über die HTTPS-Adresse deiner Website. Eine lokal geöffnete HTML bleibt als normale Datei nutzbar.':status.ready?'Die App-Dateien sind für den Offline-Start vorbereitet.':'Öffne die App zunächst mit Internet und lass sie kurz geöffnet, damit die App-Dateien für offline geladen werden können.';
-    showModal(modalHeader('Meal Match installieren')+'<div class="modal-body"><ol class="install-steps">'+steps+'</ol><div class="install-note"><p>'+readiness+'</p><p>Jeder neue Start ist leer. Lade deine JSON, bearbeite sie und sichere Änderungen mit Speichern. Die JSON wird nie automatisch zu GitHub hochgeladen.</p></div><div class="modal-footer"><button class="button primary" data-action="close-modal">Verstanden</button></div></div>','install');
+    showModal(modalHeader('Meal Match installieren')+'<div class="modal-body"><ol class="install-steps">'+steps+'</ol><div class="install-note"><p>'+readiness+'</p><p>Melde dich mit deinem Meal-Match-Konto an. Änderungen werden auf diesem Gerät und in der Cloud gespeichert. Eine JSON kannst du weiterhin als Sicherung herunterladen.</p></div><div class="modal-footer"><button class="button primary" data-action="close-modal">Verstanden</button></div></div>','install');
   }
 
   async function install(){
@@ -47,8 +47,8 @@
 
   function offerUpdate(){
     if(!status.registration?.waiting)return;
-    if(!window.MealMatchPWA?.canReload()){toast('Speichere deine JSON, bevor du das Update lädst.');return;}
-    showModal(modalHeader('App aktualisieren?')+'<div class="modal-body"><p>Meal Match wird neu geöffnet und startet wieder leer. Lade danach deine JSON erneut.</p><div class="modal-footer"><button class="button" data-action="close-modal">Abbrechen</button><button class="button primary" data-pwa-action="apply-update">Update laden</button></div></div>','update');
+    if(!window.MealMatchPWA?.canReload()){toast('Warte, bis dein Stand auf diesem Gerät gesichert ist, oder exportiere eine JSON-Sicherung.');return;}
+    showModal(modalHeader('App aktualisieren?')+'<div class="modal-body"><p>Meal Match wird neu geöffnet. Dein Konto und der auf diesem Gerät gesicherte Datenstand werden danach wieder geladen.</p><div class="modal-footer"><button class="button" data-action="close-modal">Abbrechen</button><button class="button primary" data-pwa-action="apply-update">Update laden</button></div></div>','update');
   }
 
   document.addEventListener('click',async event=>{
@@ -56,7 +56,7 @@
     if(button.dataset.pwaAction==='install'){try{await install();}catch(_){installationHelp();}}
     else if(button.dataset.pwaAction==='update')offerUpdate();
     else if(button.dataset.pwaAction==='apply-update'&&status.registration?.waiting){
-      if(!window.MealMatchPWA?.canReload()){toast('Speichere zuerst deine JSON.');return;}
+      if(!window.MealMatchPWA?.canReload()){toast('Warte zuerst auf die lokale Sicherung oder exportiere deine JSON.');return;}
       status.updating=true;button.disabled=true;render();status.registration.waiting.postMessage({type:'SKIP_WAITING'});
     }
   });
@@ -75,7 +75,7 @@
       navigator.serviceWorker.addEventListener('controllerchange',()=>{
         if(status.updating){
           if(window.MealMatchPWA?.canReload()){location.reload();return;}
-          status.updating=false;toast('Das Update ist bereit. Sichere vor dem Neustart deine JSON.');
+          status.updating=false;toast('Das Update ist bereit. Warte vor dem Neustart auf die lokale Sicherung.');
         }
         checkReady();
       });

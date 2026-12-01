@@ -1,9 +1,9 @@
 /* The cache name is generated from the release contents. */
-const VERSION = 'v2-d795a7c83ba076fb';
+const VERSION = 'v3-dec4aef2af13e466';
 const BASE = new URL(self.registration.scope);
 const PREFIX = 'meal-match-pwa:' + encodeURIComponent(BASE.pathname) + ':';
 const CACHE = PREFIX + VERSION;
-const FILES = ['index.html','pwa.js','manifest.webmanifest','icons/icon.svg','icons/icon-192.png','icons/icon-512.png','icons/icon-maskable.png','icons/apple-touch-icon.png'];
+const FILES = ['index.html','pwa.js','sync-core.js','cloud.js','vendor/supabase-2.120.0.js','manifest.webmanifest','icons/icon.svg','icons/icon-192.png','icons/icon-512.png','icons/icon-maskable.png','icons/apple-touch-icon.png'];
 const URLS = FILES.map(path => new URL(path, BASE).href);
 const SHELL = new URL('index.html', BASE).href;
 

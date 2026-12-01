@@ -73,7 +73,9 @@ test('Search Escape clears query, shopping checkboxes and custom JSON fields rem
 });
 test('JSON unchanged and PWA cache version matches release contents',()=>{
  if(initialJsonHash)assert.equal(crypto.createHash('sha256').update(fs.readFileSync('meal-match.json')).digest('hex'),initialJsonHash);
- const v=crypto.createHash('sha256').update(fs.readFileSync('index.html')).update(fs.readFileSync('pwa.js')).digest('hex').slice(0,16);assert(fs.readFileSync('sw.js','utf8').includes("const VERSION = 'v2-"+v+"';"));
+ const sw=fs.readFileSync('sw.js','utf8'),files=JSON.parse(sw.match(/const FILES = (\[[^;]+\]);/)[1].replace(/'/g,'"')),hash=crypto.createHash('sha256');
+ for(const file of files){const content=fs.readFileSync(file);hash.update(file+'\0').update(file.endsWith('.png')?content:content.toString('utf8').replace(/\r\n/g,'\n'));}
+ const v=hash.digest('hex').slice(0,16);assert(sw.includes("const VERSION = 'v3-"+v+"';"));
 });
 
 test('Undo restores stock, checked state and the saved/unsaved indicator',()=>{
