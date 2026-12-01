@@ -1,5 +1,5 @@
 /* The cache name is generated from the release contents. */
-const VERSION = 'v3-dec4aef2af13e466';
+const VERSION = 'v3-ebe086ebac0525d4';
 const BASE = new URL(self.registration.scope);
 const PREFIX = 'meal-match-pwa:' + encodeURIComponent(BASE.pathname) + ':';
 const CACHE = PREFIX + VERSION;

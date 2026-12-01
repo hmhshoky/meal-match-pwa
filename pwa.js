@@ -36,7 +36,7 @@
       : '<li>Öffne die Website in <strong>Chrome oder Edge</strong>.</li><li>Wähle <strong>App installieren</strong> im Browsermenü oder das Installationssymbol in der Adressleiste.</li><li>Öffne Meal Match über das neue App-Symbol.</li>';
     const local=location.protocol==='file:'||!window.isSecureContext;
     const readiness=local?'Die Installation funktioniert über die HTTPS-Adresse deiner Website. Eine lokal geöffnete HTML bleibt als normale Datei nutzbar.':status.ready?'Die App-Dateien sind für den Offline-Start vorbereitet.':'Öffne die App zunächst mit Internet und lass sie kurz geöffnet, damit die App-Dateien für offline geladen werden können.';
-    showModal(modalHeader('Meal Match installieren')+'<div class="modal-body"><ol class="install-steps">'+steps+'</ol><div class="install-note"><p>'+readiness+'</p><p>Melde dich mit deinem Meal-Match-Konto an. Änderungen werden auf diesem Gerät und in der Cloud gespeichert. Eine JSON kannst du weiterhin als Sicherung herunterladen.</p></div><div class="modal-footer"><button class="button primary" data-action="close-modal">Verstanden</button></div></div>','install');
+    showModal(modalHeader('Meal Match installieren')+'<div class="modal-body"><ol class="install-steps">'+steps+'</ol><div class="install-note"><p>'+readiness+'</p><p>Melde dich mit deinem Meal-Match-Konto an. Änderungen werden auf diesem Gerät gespeichert. Mit Synchronisieren überträgst du sie in die Cloud und lädst Änderungen deiner anderen Geräte. Eine JSON kannst du weiterhin als Sicherung herunterladen.</p></div><div class="modal-footer"><button class="button primary" data-action="close-modal">Verstanden</button></div></div>','install');
   }
 
   async function install(){

@@ -91,7 +91,7 @@
       })();
       return running;
     }
-    async function start() {
+    async function start({ sync = true } = {}) {
       try {
         const cached = await store.load();
         if (stopped) return;
@@ -104,13 +104,14 @@
           persisted = fingerprint(data); loaded = true; apply(copy(data), { source: 'cache' });
         }
       } catch (_) { storageError = 'Der lokale Stand konnte nicht gelesen werden. Die Cloud wird erneut geprüft.'; }
-      await synchronize(); ready = true; emit();
+      if (sync) await synchronize();
+      ready = true; emit();
     }
     async function accept(value) {
       if (stopped || !ready || !loaded) throw new Error('Bitte warte, bis dein Datenstand geladen ist.');
       const next = validate(copy(value));
       if (same(data, next)) return;
-      data = next; pending = true; error = ''; emit();
+      data = next; pending = !same(data, base === null ? validate(copy(initial)) : base); error = ''; emit();
       await persist(); emit();
     }
     async function resolve(choice) {

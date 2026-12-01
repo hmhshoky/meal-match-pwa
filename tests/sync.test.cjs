@@ -99,3 +99,19 @@ test('Invalid revision responses cannot mark a write as synchronized',async()=>{
 test('Stopping an engine discards late network results',async()=>{
  const gate=deferred(),a=device(null,{transport:{read:()=>gate.promise,write:async()=>null}});const start=a.engine.start();a.engine.stop();gate.resolve({data:document('Late'),revision:1});await start;assert.equal(a.shown,null);
 });
+
+test('Manual startup restores pending local data without any cloud read or write',async()=>{
+ const remote=server({data:document('A'),revision:1});let reads=0;
+ const a=device(remote,{cache:{data:document('Local'),base:document('A'),revision:1,pending:true},transport:{read:async()=>{reads++;return remote.read()},write:remote.write}});
+ await a.engine.start({sync:false});assert.equal(reads,0);assert.equal(remote.writes,0);assert.deepEqual(a.shown,document('Local'));assert(a.engine.status().pending);assert(a.engine.status().ready);
+ await a.engine.sync();assert.equal(remote.writes,1);assert.deepEqual(remote.row.data,document('Local'));
+});
+test('Manual startup on a new device stays gated until an explicit cloud read',async()=>{
+ const remote=server({data:document('Cloud'),revision:1}),a=device(remote);await a.engine.start({sync:false});assert(a.engine.status().ready);assert(!a.engine.status().loaded);
+ await assert.rejects(a.engine.accept(document('Too early')));await a.engine.sync();assert.deepEqual(a.shown,document('Cloud'));assert.equal(remote.writes,0);
+});
+test('Reverting to the base clears pending changes and avoids an unnecessary write',async()=>{
+ const remote=server({data:document('A'),revision:1}),a=device(remote);await a.engine.start();await a.engine.accept(document('B'));assert(a.engine.status().pending);
+ await a.engine.accept(document('A'));assert(!a.engine.status().pending);await a.engine.sync();assert.equal(remote.writes,0);
+ const emptyRemote=server(),b=device(emptyRemote);await b.engine.start();await b.engine.accept(document('New'));await b.engine.accept(empty);assert(!b.engine.status().pending);await b.engine.sync();assert.equal(emptyRemote.writes,0);
+});

@@ -1,6 +1,6 @@
 # Meal Match
 
-Eine statisch gehostete PWA mit Supabase-Anmeldung und automatischem Geräte-Sync.
+Eine statisch gehostete PWA mit Supabase-Anmeldung und Geräte-Sync per Knopfdruck.
 Rezepte, Zutaten, Vorrat, Planung, Einkauf und Austauschgruppen werden gemeinsam
 gespeichert. Kein Build erforderlich.
 
@@ -48,8 +48,8 @@ Die Häkchen der Einkaufsliste markieren weiterhin gekaufte Zutaten.
 außerhalb von Eingabefeldern lassen sich die letzten 30 Datenänderungen
 zurücknehmen. Dazu gehören Vorrat, Planung, Bearbeitung und Löschen mit allen
 Verweisen. Nach einem JSON-Import beginnt der Verlauf neu. Er wird nur für die
-aktuelle Sitzung gehalten. Rückgängig wird wie jede andere Änderung automatisch
-mit der Cloud abgeglichen. Heruntergeladene JSON-Sicherungen bleiben unverändert.
+aktuelle Sitzung gehalten. Rückgängig wird wie jede andere Änderung lokal
+gespeichert und beim nächsten manuellen Sync mit der Cloud abgeglichen. Heruntergeladene JSON-Sicherungen bleiben unverändert.
 
 Vorratskategorien lassen sich über ihre Überschrift einklappen. Bei der Suche
 werden Treffer automatisch aufgeklappt. Diese Ansichtseinstellung verändert
@@ -70,7 +70,8 @@ Bisherige Dateien bleiben ladbar und starten ohne definierte Gruppen.
 ## Bedienung auf Handy und PC
 
 Die obere Leiste zeigt dein Konto, den Sync-Status und **Synchronisieren**.
-Änderungen werden automatisch gespeichert; der Button startet einen Abgleich von Hand.
+Änderungen werden automatisch auf diesem Gerät gespeichert. Der Button wird bei
+lokalen oder erkannten Cloud-Änderungen aktiv und startet den Abgleich von Hand.
 Im Menü mit den drei Punkten findest du **JSON laden**, **JSON herunterladen**
 sowie Installation und App-Updates. Suche und Filter bleiben beim Scrollen
 erreichbar; das Fragezeichen erklärt die Bedienung.
@@ -111,9 +112,10 @@ Einkauf, Best Value und JSON-Kompatibilität ohne zusätzliche Abhängigkeiten.
 3. `supabase/schema.sql` einmal im SQL Editor ausführen. Wurde der im Chat
    gelieferte SQL-Block schon ausgeführt, diesen Schritt überspringen.
 4. Die App-Dateien auf GitHub Pages veröffentlichen. Am Handy mit dem angelegten
-   Konto anmelden und einmal die neueste JSON über **JSON laden** importieren.
-5. Warten, bis **Synchronisiert** erscheint. Am PC mit demselben Konto anmelden.
-   Der Datenstand wird automatisch geladen; kein weiterer JSON-Import nötig.
+   Konto anmelden und **Cloud laden** antippen. Ist die Cloud noch leer, einmal die
+   neueste JSON über **JSON laden** importieren und **Synchronisieren** antippen.
+5. Am PC mit demselben Konto anmelden und **Cloud laden** antippen.
+   Kein weiterer JSON-Import nötig.
 
 Projekt-URL und Publishable Key stehen in `cloud.js`. Dieser Browser-Key ist
 öffentlich und gewährt allein keinen Zugriff auf die Daten. RLS beschränkt
@@ -122,17 +124,29 @@ oder Service-Role-Keys gehören niemals ins Repository oder in die Website.
 Die Versionsnummer wird vom Datenbank-Trigger erhöht, nicht vom Browser.
 
 Nach jeder Änderung wird ein lokaler Stand samt ausstehenden Änderungen in
-IndexedDB gespeichert. Online folgt der Cloud-Abgleich nach kurzer Verzögerung.
-Andere Geräte erhalten Änderungen über Realtime oder spätestens beim nächsten
-Abgleich (alle 20 Sekunden im sichtbaren Tab). Offene Detail- und Eingabefenster
-halten eingehende Änderungen bis zum Schließen zurück.
+IndexedDB gespeichert. Der Cloud-Abgleich erfolgt ausschließlich nach Klick auf
+**Synchronisieren** bzw. **Cloud laden** oder einer ausdrücklichen Konfliktauswahl.
+Es gibt keine regelmäßigen Datenabrufe. Beim Öffnen, Zurückkehren in die App und
+Wiederverbinden wird nur die kleine Cloud-Versionsnummer geprüft. Eine Realtime-
+Benachrichtigung aktiviert den Button bei Änderungen auf einem anderen Gerät;
+der neue Stand wird dabei nicht in die App übernommen. Die Postgres-Realtime-
+Nachricht kann den geänderten Datensatz enthalten und verursacht entsprechend
+Datenverkehr, aber keinen regelmäßigen Abruf des gesamten Datenstands.
+
+Beim Neustart wird der lokale Stand geladen; ausstehende Änderungen werden weder
+beim Start noch beim Wiederverbinden automatisch hochgeladen. Auf einem neuen
+Gerät wird der Cloudstand erst per Klick geladen. Offene Dialoge müssen vor dem
+manuellen Abgleich geschlossen werden. **Cloud auf Änderungen prüfen** im Menü
+prüft bei Bedarf nur die Versionsnummer, z. B. falls ein Hinweis verpasst wurde.
+Neue Änderungen während eines laufenden Sync bleiben für den nächsten Klick lokal.
 
 Ein zuvor angemeldetes Gerät kann mit seinem gespeicherten Stand offline
 weiterarbeiten. Beim ersten Anmelden ist Internet erforderlich. Der Service
 Worker speichert ausschließlich App-Dateien; persönliche Daten liegen separat
 im lokalen Kontospeicher und in Supabase. Browserdaten löschen oder ein vom
 Betriebssystem geleerter Speicher entfernt die lokale Offline-Kopie. Bereits
-synchronisierte Daten werden beim nächsten Online-Login erneut geladen.
+synchronisierte Daten lassen sich nach dem Online-Login über **Cloud laden**
+erneut abrufen.
 
 Zwei Tabs auf demselben Gerät werden über Web Locks vor parallelem Bearbeiten
 geschützt, sofern der Browser diese Funktion unterstützt. Handy und PC dürfen
@@ -151,8 +165,9 @@ Konto angezeigt. Das Passwort kann im Anmeldefenster zurückgesetzt werden.
 
 **JSON laden** ersetzt den gesamten aktuellen Stand nach Validierung. Wenn schon
 Daten vorhanden sind, fragt die App nach und weist darauf hin, dass die Änderung
-auch zu den anderen Geräten synchronisiert wird. Für den ersten Import die
-neueste Handy-Datei verwenden; auf weiteren Geräten anschließend nur anmelden.
+beim nächsten manuellen Sync auch zu den anderen Geräten übertragen wird. Für
+den ersten Import die neueste Handy-Datei verwenden und dann synchronisieren;
+auf weiteren Geräten anschließend anmelden und **Cloud laden** antippen.
 
 **JSON herunterladen** im Menü exportiert weiterhin den vollständigen Stand als
 unabhängige Sicherung. Bestehende Dateien auf dem Gerät werden nicht automatisch
