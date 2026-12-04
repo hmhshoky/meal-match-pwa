@@ -1,6 +1,6 @@
 const {test}=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),vm=require('node:vm');
 const root=path.resolve(__dirname,'..');
-const inline=[...fs.readFileSync(path.join(root,'index.html'),'utf8').matchAll(/<script(?:\s[^>]*)?>([\s\S]*?)<\/script>/g)].map(m=>m[1]).filter(s=>s.trim()).join('\n');
+const inline=fs.readFileSync(path.join(root,'app.js'),'utf8');
 const core=fs.readFileSync(path.join(root,'sync-core.js'),'utf8'),cloud=fs.readFileSync(path.join(root,'cloud.js'),'utf8');
 const clone=v=>v==null?v:JSON.parse(JSON.stringify(v));
 const fixture={format:'meal-match',schemaVersion:2,ingredients:[{id:'rice',name:'Reis',category:'Sonstiges'}],recipes:[{id:'bowl',name:'Reisbowl',items:[{ingredientId:'rice',role:'required'}]}],pantry:[]};

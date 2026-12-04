@@ -2,14 +2,14 @@
   "id": "./",
   "name": "Meal Match",
   "short_name": "Meal Match",
-  "description": "Deine Rezepte, dein Vorrat und dein Einkauf. Deine Daten bleiben in deiner JSON.",
+  "description": "Deine Rezepte, dein Vorrat und dein Einkauf. Auf Handy und PC per Knopfdruck synchronisiert.",
   "lang": "de",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
   "orientation": "any",
-  "background_color": "#f6f5f0",
-  "theme_color": "#224c3c",
+  "background_color": "#f5f5f7",
+  "theme_color": "#2b5b43",
   "icons": [
     {
       "src": "./icons/icon-192.png",

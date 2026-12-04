@@ -8,23 +8,35 @@ gespeichert. Kein Build erforderlich.
 
 Die Dateien direkt im Repository-Hauptverzeichnis ablegen und unter
 **Settings → Pages → Deploy from a branch → main → /(root)** veröffentlichen.
-Die Ordner `icons` und `vendor` sowie `cloud.js` und `sync-core.js` müssen ebenfalls
-veröffentlicht werden. `.nojekyll` bleibt im Hauptverzeichnis. Kein Build erforderlich.
+Die Ordner `icons` und `vendor` sowie `app.js`, `styles.css`, `cloud.js`,
+`sync-core.js` und `updates.js` müssen ebenfalls veröffentlicht werden. `.nojekyll` bleibt im Hauptverzeichnis. Kein Build erforderlich.
 
 Persönliche Meal-Match-JSONs gehören auf dein Gerät; lade sie in der App über
 **JSON laden**, nicht ins Repository.
 
-## iPhone
+## Aufbau und Verbindung
 
-Die Pages-Adresse in Safari öffnen, **Teilen → Zu Home-Bildschirm hinzufügen**
-auswählen und **Als Web-App öffnen** aktivieren, falls angezeigt. Beim ersten
-Start über das App-Symbol kurz online bleiben. Die Oberfläche kann danach aus
-dem App-Cache starten; iOS kann diesen Cache später entfernen.
+`index.html` enthält die Seitenstruktur, `styles.css` die Gestaltung und `app.js`
+die Rezept- und Vorratsfunktionen. `cloud.js` verbindet den manuellen Sync mit
+Supabase, `sync-core.js` schützt Datenstände bei konkurrierenden Änderungen.
+`updates.js` kümmert sich ausschließlich um sichere Website-Updates.
+
+Die Website besitzt keine eigene Installationsfunktion und keine Suchhilfe-Fenster.
+Bereits auf dem Home-Bildschirm abgelegte Verknüpfungen bleiben nutzbar.
+
+Der Browser speichert Seitendateien im Cache und Änderungen lokal in IndexedDB.
+Das bedeutet nicht, dass die Seite offline ist: Offline bedeutet fehlende
+Netzverbindung. Der Cloud-Abgleich braucht Internet. Der gespeicherte lokale
+Stand kann bei Verbindungsverlust weiter angezeigt werden. Die frühere Anzeige
+„Für offline vorbereitet“ wurde entfernt; der Sync-Status meldet eine fehlende
+Verbindung bei Bedarf.
 
 ## Rezeptsuche
 
 Im Tab **Gerichte** nach Rezeptnamen, Untertiteln oder Zutaten suchen.
-Mehrere Begriffe werden kombiniert, z. B. **Hähnchen Reis**. Großschreibung,
+Alle Suchbegriffe müssen gefunden werden: **Hähnchen Reis** findet Rezepte, die
+sowohl Hähnchen als auch Reis im Namen, Untertitel oder in den Zutaten enthalten.
+Die Begriffe dürfen in unterschiedlichen Feldern stehen; ihre Reihenfolge ist egal. Großschreibung,
 Umlaute und vorhandene Zutaten-Aliase werden berücksichtigt. Das Kreuz im
 Suchfeld oder Escape leert die Suche; die Filter gelten zusätzlich.
 Die Suche verändert deine JSON nicht.
@@ -73,8 +85,7 @@ Die obere Leiste zeigt dein Konto, den Sync-Status und **Synchronisieren**.
 Änderungen werden automatisch auf diesem Gerät gespeichert. Der Button wird bei
 lokalen oder erkannten Cloud-Änderungen aktiv und startet den Abgleich von Hand.
 Im Menü mit den drei Punkten findest du **JSON laden**, **JSON herunterladen**
-sowie Installation und App-Updates. Suche und Filter bleiben beim Scrollen
-erreichbar; das Fragezeichen erklärt die Bedienung.
+sowie Website-Updates. Suche und Filter bleiben beim Scrollen erreichbar.
 
 Die Rezeptkarte öffnet das Rezept über ihre gesamte Fläche. **Einplanen** bleibt
 eine getrennte Aktion. Auf dem Handy nutzen Details den sichtbaren Bildschirm
@@ -90,8 +101,8 @@ Erledigte Einträge stehen gesammelt unten. Auf dem Handy bleibt die Aktion
 zum Übernehmen in den Vorrat oberhalb der Navigation erreichbar.
 
 Die Browserprüfung verwendet ausschließlich synthetische Testdaten.
-Die Fenster wurden bei Handy- und Desktop-Abmessungen überprüft; das ersetzt
-keinen Test der iOS-Systemleisten auf dem tatsächlichen iPhone.
+Die Darstellung berücksichtigt Handy- und Desktop-Abmessungen. Die aktuellen
+Animationen und Systemleisten sollten zusätzlich auf einem echten iPhone geprüft werden.
 
 ## Funktionstests
 
@@ -173,12 +184,12 @@ auf weiteren Geräten anschließend anmelden und **Cloud laden** antippen.
 unabhängige Sicherung. Bestehende Dateien auf dem Gerät werden nicht automatisch
 ersetzt. Persönliche Sicherungen gehören nicht ins öffentliche Repository.
 
-## App-Updates
+## Website-Updates
 
 Nach Änderungen an App-Dateien `node scripts/cache-version.cjs` ausführen und
 `sw.js` mit veröffentlichen. Die Cache-Version berücksichtigt alle ausgelieferten
 Assets einschließlich Cloud-Code und Supabase-SDK. Danach die Tests ausführen.
-Ein bereitstehendes Update kann über **App aktualisieren** geladen werden, sobald
+Ein bereitstehendes Update kann über **Website aktualisieren** geladen werden, sobald
 Änderungen lokal gesichert sind und keine unübernommenen Formulareingaben bestehen.
 
 ## Einrichtungshinweise
@@ -186,4 +197,14 @@ Ein bereitstehendes Update kann über **App aktualisieren** geladen werden, soba
 - [Supabase: Row Level Security](https://supabase.com/docs/guides/database/postgres/row-level-security)
 - [Supabase: Passwort-Anmeldung](https://supabase.com/docs/guides/auth/passwords)
 - [GitHub Pages](https://docs.github.com/en/pages/getting-started-with-github-pages/configuring-a-publishing-source-for-your-github-pages-site)
-- [iPhone-Web-App](https://support.apple.com/de-de/guide/iphone/iphea86e5236/ios)
+
+## Kompakte Bedienung und Bewegung
+
+Die Oberfläche verwendet Systemschriften, kleinere abgerundete Buttons und kurze
+Druck-, Menü-, Tab- und Dialoganimationen. Bei reduzierter Bewegung werden die
+Animationen deaktiviert. Eingabefelder behalten auf iPhones 16 Pixel Schriftgröße,
+um unerwünschtes Vergrößern zu vermeiden. Die Rückgängig-Funktion bleibt erhalten.
+
+Handy-Hinweise verschwinden nach der Hälfte der bisherigen Zeit: mit Rückgängig
+nach 4 statt 8 Sekunden, sonst nach 1,75 statt 3,5 Sekunden. Am PC bleibt die
+Anzeigedauer unverändert.

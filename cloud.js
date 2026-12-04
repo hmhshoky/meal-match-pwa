@@ -271,7 +271,7 @@
       else if (action === 'login') { panel.hidden = false; document.getElementById('cloud-email')?.focus(); }
       else if (action === 'initial-import') bridge.loadFile();
       else if (action === 'conflict') conflictDialog();
-      else if (action === 'account') bridge.dialog('Dein Konto','<p>'+esc(account?.email||'')+'</p><p class="muted">'+esc(document.getElementById('file-status').textContent)+'</p><p>JSON-Exporte bleiben als unabhängige Sicherung verfügbar.</p><div class="modal-footer"><button class="button" data-action="close-modal">Schließen</button>'+(engine?.status().backup?'<button class="button" data-cloud-action="export-backup">Konfliktsicherung laden</button>':'')+'<button class="button" data-cloud-action="logout">Auf diesem Gerät abmelden</button></div>');
+      else if (action === 'account') bridge.dialog('Dein Konto','<p>'+esc(account?.email||'')+'</p><p class="muted">'+esc(document.getElementById('file-status').textContent)+'</p><div class="modal-footer"><button class="button" data-action="close-modal">Schließen</button>'+(engine?.status().backup?'<button class="button" data-cloud-action="export-backup">Konfliktsicherung laden</button>':'')+'<button class="button" data-cloud-action="logout">Auf diesem Gerät abmelden</button></div>');
       else if (action === 'logout') {
         await queued.catch(()=>{}); await engine?.flushLocal();
         if (engine && !engine.status().durable) { bridge.toast('Sichere deinen Stand erst als JSON oder synchronisiere ihn.'); return; }

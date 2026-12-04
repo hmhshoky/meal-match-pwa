@@ -2,15 +2,15 @@ process.chdir(require('node:path').resolve(__dirname,'..'));
 const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict'),crypto=require('node:crypto');
 const initialJsonHash=fs.existsSync('meal-match.json')?crypto.createHash('sha256').update(fs.readFileSync('meal-match.json')).digest('hex'):null;
 const html=fs.readFileSync('index.html','utf8');
-const source=[...html.matchAll(/<script(?:\s[^>]*)?>([\s\S]*?)<\/script>/g)].map(m=>m[1]).filter(s=>s.trim()).join('\n');
-new vm.Script(source);new vm.Script(fs.readFileSync('pwa.js','utf8'));new vm.Script(fs.readFileSync('sw.js','utf8'));
-function app(){
-  const nodes=new Map(),events={};
+const source=fs.readFileSync('app.js','utf8');
+new vm.Script(source);new vm.Script(fs.readFileSync('updates.js','utf8'));new vm.Script(fs.readFileSync('sw.js','utf8'));
+function app({mobile=false}={}){
+  const nodes=new Map(),events={},timers=[];
   const node=id=>{
     if(!nodes.has(id))nodes.set(id,{id,innerHTML:'',textContent:'',value:'',hidden:false,disabled:false,dataset:{},open:false,scrollTop:0,classList:{add(){},remove(){},toggle(){}},focus(){},close(){this.open=false},showModal(){this.open=true},contains(){return false},addEventListener(){},querySelector(){return null}});
     return nodes.get(id);
   };
-  const ctx=vm.createContext({URL,Blob,TextEncoder,console,setTimeout(){return 0},clearTimeout(){},CSS:{escape:s=>s},location:{hash:''},window:{addEventListener(){},scrollTo(){},confirm(){return true}},document:{activeElement:null,getElementById:node,querySelector:node,querySelectorAll(){return[]},addEventListener(type,fn){const previous=events[type];events[type]=event=>{if(previous)previous(event);fn(event)}}}});
+  const ctx=vm.createContext({URL,Blob,TextEncoder,console,setTimeout(fn,delay){timers.push(delay);return 0},clearTimeout(){},CSS:{escape:s=>s},location:{hash:''},window:{addEventListener(){},scrollTo(){},confirm(){return true},matchMedia(query){return{matches:query.includes('prefers-reduced-motion')?false:mobile}}},document:{activeElement:null,getElementById:node,querySelector:node,querySelectorAll(){return[]},addEventListener(type,fn){const previous=events[type];events[type]=event=>{if(previous)previous(event);fn(event)}}}});
   vm.runInContext(source,ctx);
   const run=s=>vm.runInContext(s,ctx);
   const click=(action,id,extra={})=>events.click({target:{closest(){return{dataset:{action,id,...extra},disabled:false}}}});
@@ -18,7 +18,7 @@ function app(){
   const submit=id=>events.submit({target:{id},preventDefault(){}});
   const load=data=>{ctx.fixture=JSON.stringify(data);run('window.MealMatchFiles.importText(fixture,"handy-aktuell.json")')};
   const state=()=>JSON.parse(run('JSON.stringify(state)'));
-  return {node,events,run,click,input,submit,load,state};
+  return {node,events,run,click,input,submit,load,state,timers};
 }
 const fixture={format:'meal-match',schemaVersion:2,customField:{preserve:true},ingredients:[{id:'chicken',name:'Hähnchenbrust',category:'Fleisch & Fisch'},{id:'rice',name:'Reis',category:'Brot, Nudeln & Beilagen'},{id:'pepper',name:'Paprika',category:'Gemüse & Obst'},{id:'cheese',name:'Käse',category:'Milchprodukte & Eier'}],recipes:[{id:'bowl',name:'Chicken Bowl',items:[{ingredientId:'chicken',role:'required'},{ingredientId:'rice',role:'required'},{ingredientId:'pepper',role:'optional'}]},{id:'rice-pot',name:'Reistopf',items:[{ingredientId:'rice',role:'required'},{ingredientId:'cheese',role:'required'}]}],pantry:['rice','cheese'],plan:['bowl'],checked:['pepper']};
 let count=0;
@@ -28,11 +28,11 @@ test('Syntax, empty start and existing JSON import',()=>{
  a.load(fixture);assert.equal(a.state().recipes.length,fixture.recipes.length);
 });
 test('No duplicate recipe-open button or numeric percentage; bar and title remain',()=>{
- const a=app();a.load(fixture);const markup=a.run('renderMeals()');assert(!markup.includes('Rezept öffnen'));assert(!/\d+ %</.test(markup));assert(markup.includes('class="meter"'));assert(markup.includes('class="title-button card-open"'));
+ const a=app();a.load(fixture);const markup=a.run('renderMeals()');assert(!markup.includes('Rezept öffnen'));assert(!/\d+ %</.test(markup));assert(markup.includes('class="meter"'));assert(markup.includes('class="title-button card-open"'));assert(!markup.includes('search-help'));
 });
 test('Pantry has search/new button, no inline form, checkboxes, trash or arrow',()=>{
  const a=app();a.load(fixture);a.click('tab',undefined,{tab:'vorrat'});const markup=a.node('app').innerHTML;
- assert(markup.includes('id="pantry-search"'));assert(markup.includes('data-action="new-ingredient"'));assert(!markup.includes('id="add-pantry-form"'));assert(!markup.includes('type="checkbox"'));assert(!markup.includes('data-action="delete-ingredient"'));assert(markup.includes('ingredient-menu'));assert(!markup.includes('M5 12h14m-5-5'));
+ assert(markup.includes('id="pantry-search"'));assert(markup.includes('data-action="new-ingredient"'));assert(!markup.includes('id="add-pantry-form"'));assert(!markup.includes('type="checkbox"'));assert(!markup.includes('data-action="delete-ingredient"'));assert(markup.includes('ingredient-menu'));assert(!markup.includes('search-help'));assert(!markup.includes('M5 12h14m-5-5'));
 });
 test('Ingredient search supports umlauts, aliases, categories and no results',()=>{
  const a=app();a.load(fixture);a.click('tab',undefined,{tab:'vorrat'});const before=a.state();
@@ -126,8 +126,8 @@ test('Invalid/overlapping group imports leave the currently loaded state intact'
 test('Compact file menu keeps save visible and secondary actions in its disclosure',()=>{
  const start=html.indexOf('<div class="file-actions">'),end=html.indexOf('<div id="file-error"',start),bar=html.slice(start,end);
  assert(bar.indexOf('data-action="save-file"')<bar.indexOf('<details class="file-menu"'));
- assert(bar.indexOf('data-action="load-file"')>bar.indexOf('<details class="file-menu"'));
- assert(html.includes('class="list-tools"'));assert(html.includes('.card-open::after'));
+ assert(bar.indexOf('data-action="load-file"')>bar.indexOf('<details class="file-menu"'));assert(!bar.includes('data-pwa-action="install"'));
+ assert(source.includes('class="list-tools"'));assert(fs.readFileSync('styles.css','utf8').includes('.card-open::after'));
 });
 test('Cross-links and back restore queries, filters, dialog and list scroll position',()=>{
  const a=app();a.load(fixture);a.run('window.scrollY=420;window.scrollTo=options=>{window.scrollY=options.top};ui.query="bowl";ui.filter="near";ui.pantryQuery="reis";ui.availableOnly=true;renderApp()');
@@ -174,6 +174,19 @@ test('Visual viewport height and offset are exposed for mobile dialog positionin
  a.run('window.visualViewport={height:390,offsetTop:35}');
  a.node('modal');a.run('document.documentElement={style:{setProperty(key,value){this[key]=value}}};updateVisualViewport()');
  assert.equal(a.run('document.documentElement.style["--viewport-height"]'),'390px');assert.equal(a.run('document.documentElement.style["--viewport-top"]'),'35px');
+});
+
+test('Mobile toasts last half as long; desktop timings and undo remain available',()=>{
+ const mobile=app({mobile:true}),desktop=app();mobile.load(fixture);desktop.load(fixture);
+ assert.equal(mobile.timers.at(-1),1750);assert.equal(desktop.timers.at(-1),3500);
+ mobile.click('toggle-pantry','pepper');desktop.click('toggle-pantry','pepper');
+ assert.equal(mobile.timers.at(-1),4000);assert.equal(desktop.timers.at(-1),8000);assert(mobile.node('toast').innerHTML.includes('Rückgängig'));
+});
+test('Multiple search terms require every term while allowing matches across recipe fields',()=>{
+ const a=app();a.load(fixture);
+ assert(a.run('matchesMealQuery(recipe("bowl"),"Hähnchen Reis")'));assert(!a.run('matchesMealQuery(recipe("rice-pot"),"Hähnchen Reis")'));
+ assert(a.run('matchesMealQuery(recipe("bowl"),"Bowl Paprika")'));assert(!a.run('matchesMealQuery(recipe("bowl"),"Bowl unfindbar")'));
+ assert(a.run('matchesPantryQuery(ingredient("rice"),"Reis Beilagen")'));assert(!a.run('matchesPantryQuery(ingredient("rice"),"Reis Gemüse")'));
 });
 
 (async()=>{

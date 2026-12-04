@@ -1,9 +1,9 @@
 /* The cache name is generated from the release contents. */
-const VERSION = 'v3-ebe086ebac0525d4';
+const VERSION = 'v3-3bd02329fc969b7c';
 const BASE = new URL(self.registration.scope);
 const PREFIX = 'meal-match-pwa:' + encodeURIComponent(BASE.pathname) + ':';
 const CACHE = PREFIX + VERSION;
-const FILES = ['index.html','pwa.js','sync-core.js','cloud.js','vendor/supabase-2.120.0.js','manifest.webmanifest','icons/icon.svg','icons/icon-192.png','icons/icon-512.png','icons/icon-maskable.png','icons/apple-touch-icon.png'];
+const FILES = ['index.html','styles.css','app.js','updates.js','sync-core.js','cloud.js','vendor/supabase-2.120.0.js','manifest.webmanifest','icons/icon.svg','icons/icon-192.png','icons/icon-512.png','icons/icon-maskable.png','icons/apple-touch-icon.png'];
 const URLS = FILES.map(path => new URL(path, BASE).href);
 const SHELL = new URL('index.html', BASE).href;
 
@@ -41,15 +41,4 @@ self.addEventListener('fetch', event => {
 
 self.addEventListener('message', event => {
   if (event.data?.type === 'SKIP_WAITING') { event.waitUntil(self.skipWaiting()); return; }
-  if (event.data?.type === 'CACHE_STATUS' || event.data?.type === 'PREPARE_OFFLINE') {
-    event.waitUntil((async () => {
-      const cache = await caches.open(CACHE);
-      if (event.data.type === 'PREPARE_OFFLINE') {
-        try { await cache.addAll(URLS.map(url => new Request(url, {cache:'reload'}))); }
-        catch (_) { /* Keep any existing assets when network preparation fails. */ }
-      }
-      const present = await Promise.all(URLS.map(url => cache.match(url)));
-      event.ports?.[0]?.postMessage({ready:present.every(Boolean),version:VERSION});
-    })());
-  }
 });
