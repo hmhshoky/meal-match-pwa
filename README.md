@@ -208,3 +208,17 @@ um unerwünschtes Vergrößern zu vermeiden. Die Rückgängig-Funktion bleibt er
 Handy-Hinweise verschwinden nach der Hälfte der bisherigen Zeit: mit Rückgängig
 nach 4 statt 8 Sekunden, sonst nach 1,75 statt 3,5 Sekunden. Am PC bleibt die
 Anzeigedauer unverändert.
+
+## Gerichteter Cloud-Abgleich
+
+Der obere Button heißt **Cloudstand updaten** und ersetzt die Cloud ausdrücklich
+mit dem aktuellen Gerätestand, auch bei zuvor abweichenden Versionen.
+**Cloud auf Änderungen prüfen** im Menü prüft die Cloudversion. Bei Abweichung
+wechselt der Button zu **Gerätestand updaten**: dieser übernimmt den Cloudstand
+und ersetzt damit den lokalen Stand. Neue lokale Änderungen schalten wieder
+auf die Upload-Richtung zurück. Auf neuen Geräten wird zuerst geladen.
+Vor dem Ersetzen werden beide Varianten lokal gesichert. Eine weitere Änderung
+während des Schreibens wird weiterhin erkannt und erfordert einen erneuten Klick.
+Ein unbestimmter Ladebalken unten zeigt Cloud-Vorgänge und Versionsprüfungen.
+Anmeldung und lokaler Speicher haben Zeitlimits; Fehler beenden den Ladezustand
+und lassen ausstehende Änderungen für einen neuen Versuch erhalten.

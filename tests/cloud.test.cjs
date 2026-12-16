@@ -6,11 +6,11 @@ const clone=v=>v==null?v:JSON.parse(JSON.stringify(v));
 const fixture={format:'meal-match',schemaVersion:2,ingredients:[{id:'rice',name:'Reis',category:'Sonstiges'}],recipes:[{id:'bowl',name:'Reisbowl',items:[{ingredientId:'rice',role:'required'}]}],pantry:[]};
 const settle=async()=>{for(let n=0;n<12;n++)await new Promise(r=>setImmediate(r));};
 function browser({user=null,cache=new Map(),rows=new Map(),online=true}={}){
- const nodes=new Map(),docEvents={},winEvents={},requests=[],local=new Map(),timers=new Map(),intervals=new Map(),realtime=[];let nextTimer=0,authCallback,session=user?{user,access_token:'token-'+user.id}:null;
+ const nodes=new Map(),docEvents={},winEvents={},requests=[],local=new Map(),timers=new Map(),intervals=new Map(),realtime=[];let hangAuth=false,nextTimer=0,authCallback,session=user?{user,access_token:'token-'+user.id}:null;
  function on(events,type,fn){(events[type]??=[]).push(fn)}
  function node(id){if(!nodes.has(id))nodes.set(id,{id,innerHTML:'',textContent:'',value:'',hidden:false,disabled:false,dataset:{},open:false,scrollTop:0,classList:{add(){},remove(){},toggle(){}},focus(){},close(){this.open=false},showModal(){this.open=true},contains(){return false},addEventListener(type,fn){on(docEvents,'node:'+id+':'+type,fn)},querySelector(){return null},querySelectorAll(){return[]}});return nodes.get(id)}
  const indexedDB={open(){const req={};queueMicrotask(()=>{req.result={transaction(_name,mode){const tx={objectStore(){return{get(key){const get={};queueMicrotask(()=>{get.result=clone(cache.get(key));get.onsuccess?.()});return get},put(value,key){cache.set(key,clone(value));queueMicrotask(()=>tx.oncomplete?.())}}}};return tx}};req.onsuccess?.()});return req}};
- const sdk={auth:{getSession:async()=>({data:{session}}),onAuthStateChange(fn){authCallback=fn;queueMicrotask(()=>fn('INITIAL_SESSION',session));return{}},signOut:async()=>{session=null;authCallback('SIGNED_OUT',null);return{}},signInWithPassword:async()=>({error:{message:'Invalid login credentials'}})},channel(){return{on(_event,_options,fn){realtime.push(fn);return this},subscribe(fn){if(fn)queueMicrotask(()=>fn('SUBSCRIBED'));return this}}},removeChannel:async()=>{}};
+ const sdk={auth:{getSession:async()=>hangAuth?await new Promise(()=>{}):({data:{session}}),onAuthStateChange(fn){authCallback=fn;queueMicrotask(()=>fn('INITIAL_SESSION',session));return{}},signOut:async()=>{session=null;authCallback('SIGNED_OUT',null);return{}},signInWithPassword:async()=>({error:{message:'Invalid login credentials'}})},channel(){return{on(_event,_options,fn){realtime.push(fn);return this},subscribe(fn){if(fn)queueMicrotask(()=>fn('SUBSCRIBED'));return this}}},removeChannel:async()=>{}};
  const navigator={onLine:online},window={addEventListener:(type,fn)=>on(winEvents,type,fn),dispatchEvent:event=>{for(const fn of winEvents[event.type]??[])fn(event)},scrollTo(){},confirm(){return true},indexedDB,supabase:{createClient(){return sdk}}};
  const context=vm.createContext({window,navigator,indexedDB,localStorage:{getItem:key=>local.get(key)||null,setItem:(key,v)=>local.set(key,v),removeItem:key=>local.delete(key)},URL,URLSearchParams,AbortController,Blob,TextEncoder,CSS:{escape:s=>s},location:{hash:''},console,CustomEvent:class{constructor(type){this.type=type}},setTimeout(fn,ms){const id=++nextTimer;if(ms===0)queueMicrotask(fn);else timers.set(id,{fn,ms});return id},clearTimeout(id){timers.delete(id)},setInterval(fn,ms){const id=++nextTimer;intervals.set(id,{fn,ms});return id},clearInterval(id){intervals.delete(id)},document:{activeElement:null,visibilityState:'visible',getElementById:node,querySelector:node,querySelectorAll(){return[]},addEventListener:(type,fn)=>on(docEvents,type,fn)},fetch:async(url,options)=>{
   requests.push({url,options});if(!navigator.onLine)throw Error('network offline');
@@ -24,7 +24,7 @@ function browser({user=null,cache=new Map(),rows=new Map(),online=true}={}){
  const run=code=>vm.runInContext(code,context);
  const click=async(action,id)=>{const event={target:{closest(selector){return selector==='[data-action]'?{dataset:{action,id},disabled:false}:null}}};for(const fn of docEvents.click??[])await fn(event)};
  const cloudClick=async action=>{const event={target:{closest(selector){return selector==='[data-cloud-action]'?{dataset:{cloudAction:action},disabled:false}:null}}};for(const fn of docEvents.click??[])await fn(event)};
- return{node,requests,cache,rows,navigator,run,click,cloudClick,
+ return{node,requests,cache,rows,navigator,run,click,cloudClick,set hangAuth(value){hangAuth=value},
   async emit(type,windowEvent=true){for(const fn of (windowEvent?winEvents:docEvents)[type]??[])await fn({});await settle()},
   async tick(ms=60000){for(const [id,timer]of [...timers])if(timer.ms<=ms){timers.delete(id);await timer.fn()}for(const timer of intervals.values())for(let n=0;n<Math.floor(ms/timer.ms);n++)await timer.fn();await settle()},
   notify(row){for(const fn of realtime)fn({eventType:row?'UPDATE':'DELETE',new:row??{}})},
@@ -65,7 +65,7 @@ const writes=a=>a.requests.filter(r=>r.options.method!=='GET');
 const row=(name='Reisbowl',revision=1)=>({user_id:user.id,revision,data:{...clone(fixture),recipes:[{...clone(fixture.recipes[0]),name}]}});
 test('Opening a new device checks only metadata; data loads exclusively after pressing Sync',async()=>{
  const rows=new Map([[user.id,row()]]),a=browser({user,rows});await settle();
- assert.equal(fullReads(a).length,0);assert.equal(writes(a).length,0);assert(a.node('app').hidden);assert.equal(a.syncButton.disabled,false);assert.equal(a.syncButton.textContent,'Cloud laden');
+ assert.equal(fullReads(a).length,0);assert.equal(writes(a).length,0);assert(a.node('app').hidden);assert.equal(a.syncButton.disabled,false);assert.equal(a.syncButton.textContent,'Gerätestand updaten');
  await a.cloudClick('sync-now');assert.equal(fullReads(a).length,1);assert.equal(a.state().recipes[0].name,'Reisbowl');assert(a.syncButton.disabled);
 });
 test('Local edits enable the button and idle time never uploads them',async()=>{
@@ -84,7 +84,7 @@ test('Online cached edits survive restart, focus, reconnection and auth refresh 
 test('Realtime activates the button but cannot load cloud data before the next click',async()=>{
  const a=browser({user,rows:new Map([[user.id,row()]])});await settle();await a.sync();a.requests.length=0;
  const newer=row('Neuer Cloudstand',2);a.rows.set(user.id,newer);a.notify(newer);await settle();await a.tick();
- assert.equal(a.syncButton.disabled,false);assert.equal(a.syncButton.textContent,'Cloud laden');assert.equal(a.state().recipes[0].name,'Reisbowl');assert.equal(a.requests.length,0);
+ assert.equal(a.syncButton.disabled,false);assert.equal(a.syncButton.textContent,'Cloudstand updaten');assert.equal(a.state().recipes[0].name,'Reisbowl');assert.equal(a.requests.length,0);
  await a.sync();assert.equal(a.state().recipes[0].name,'Neuer Cloudstand');assert.equal(fullReads(a).length,1);assert(a.syncButton.disabled);
 });
 test('A missed remote notification is detected by a metadata check when returning to the app',async()=>{
@@ -107,4 +107,27 @@ test('Manual Sync waits for an open editor to close instead of discarding it',as
  const a=browser({user,rows:new Map([[user.id,row()]])});await settle();await a.sync();a.rows.set(user.id,row('Remote',2));a.notify(row('Remote',2));await a.click('detail','bowl');a.requests.length=0;
  await a.sync();assert.equal(fullReads(a).length,0);assert(a.node('modal').open);assert.equal(a.state().recipes[0].name,'Reisbowl');
  await a.click('close-modal');await a.emit('node:modal:close',false);assert.equal(fullReads(a).length,0);await a.sync();assert.equal(a.state().recipes[0].name,'Remote');
+});
+
+test('Explicit upload replaces a divergent cloud document; explicit check selects download',async()=>{
+ const a=browser({user,rows:new Map([[user.id,row()]])});await settle();await a.sync();
+ await a.click('toggle-pantry','rice');await settle();a.rows.set(user.id,row('Other device',2));
+ assert.equal(a.syncButton.textContent,'Cloudstand updaten');await a.run('window.MealMatchSync.updateNow()');
+ assert.deepEqual(a.rows.get(user.id).data.pantry,['rice']);assert.equal(a.rows.get(user.id).revision,3);assert(!a.status().pending);
+ a.rows.set(user.id,row('Download this',4));await a.cloudClick('check-cloud');assert.equal(a.syncButton.textContent,'Gerätestand updaten');
+ await a.run('window.MealMatchSync.updateNow()');assert.equal(a.state().recipes[0].name,'Download this');assert.equal(a.rows.get(user.id).revision,4);
+ assert.equal(a.node('transfer-loading').hidden,true);
+});
+
+test('Stalled authentication ends the upload with an error and re-enables controls',async()=>{
+ const a=browser({user,rows:new Map([[user.id,row()]])});await settle();await a.sync();await a.click('toggle-pantry','rice');await settle();
+ a.hangAuth=true;const operation=a.run('window.MealMatchSync.updateNow()');await settle();assert.equal(a.node('transfer-loading').hidden,false);
+ await a.tick(16000);await operation;assert.equal(a.node('transfer-loading').hidden,true);assert.equal(a.status().saving,false);assert(a.status().pending);assert.equal(a.syncButton.disabled,false);assert(a.status().error.includes('dauert zu lange'));
+ a.hangAuth=false;await a.run('window.MealMatchSync.updateNow()');assert(!a.status().pending);
+});
+
+test('Explicit cloud check also offers download when only local edits differ from the cloud',async()=>{
+ const a=browser({user,rows:new Map([[user.id,row()]])});await settle();await a.sync();await a.click('toggle-pantry','rice');await settle();
+ await a.cloudClick('check-cloud');assert.equal(a.syncButton.textContent,'Gerätestand updaten');await a.run('window.MealMatchSync.updateNow()');
+ assert.deepEqual(a.state().pantry,[]);assert.equal(a.rows.get(user.id).revision,1);
 });

@@ -134,7 +134,28 @@
       } catch (failure) { error = failure.message || 'Der Abgleich ist fehlgeschlagen.'; return false; }
       finally { saving = false; emit(); }
     }
-    return { start, accept, sync: synchronize, resolve, status, data: () => copy(data), backup: () => copy(backup), flushLocal: () => writes, stop: () => { stopped = true; } };
+    async function overwrite(direction) {
+      if (stopped || saving || !ready || !online()) return false;
+      if (!['local','remote'].includes(direction)) throw new Error('Ungültige Übertragungsrichtung.');
+      if (direction === 'local' && !loaded) return false;
+      saving = true; error = ''; emit();
+      try {
+        await writes.catch(() => {});
+        const latest = await readLatest();
+        if (stopped) return false;
+        if (direction === 'remote' && !latest && loaded) throw new Error('In der Cloud ist kein Datenstand vorhanden. Dein Gerätestand bleibt erhalten.');
+        backup = {local:copy(data),remote:copy(latest?.data || null),createdAt:new Date().toISOString()};
+        await persist();
+        if (stopped) return false;
+        if (direction === 'remote') return await adopt(latest,true);
+        base=copy(latest?.data || null); revision=latest?.revision ?? null; conflict=null; pending=true;
+        await persist(); await send();
+        if(conflict) error='Während der Übertragung wurde die Cloud erneut geändert. Bitte nochmals auf Cloudstand updaten tippen.';
+        return !conflict && !pending;
+      } catch(failure) { error=failure.message || 'Die Übertragung ist fehlgeschlagen.'; return false; }
+      finally { saving=false; emit(); }
+    }
+    return { start, accept, overwrite, sync: synchronize, resolve, status, data: () => copy(data), backup: () => copy(backup), flushLocal: () => writes, stop: () => { stopped = true; } };
   }
   return { createEngine };
 });

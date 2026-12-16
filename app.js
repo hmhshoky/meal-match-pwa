@@ -827,7 +827,7 @@ document.addEventListener('click',event=>{
   else if(action==='confirm-import'){const pending=ui.pendingImport;if(pending)applyImport(pending.state,pending.name);}
   else if(action==='dismiss-file-error')clearFileError();
   else if(action==='load-file')loadFile();
-  else if(action==='save-file'){if(window.MealMatchSync)window.MealMatchSync.syncNow();else saveFile();}
+  else if(action==='save-file'){if(window.MealMatchSync)window.MealMatchSync.updateNow();else saveFile();}
   else if(action==='download-data')downloadData();
   else if(action==='toggle-detail-role')toggleDetailRole(id,button.dataset.ingredient);
   else if(action==='add-ingredient-shopping')addIngredientShopping(id,button.dataset.recipe);

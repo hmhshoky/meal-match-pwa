@@ -13,16 +13,23 @@
   let authError = '', cacheError = '', channel = null, serial = 0, releaseEditor = null, queued = Promise.resolve();
   let cloudTransport = null, observedRevision, hintError = '', versionCheck = null, checkEpoch = 0;
   let dbPromise, activatingUser = null, queuedChanges = 0;
+  let direction='local', transferring=false;
+  function deadline(promise,label,ms=15000) {
+    let timer;
+    return Promise.race([promise,new Promise((_,reject)=>{timer=setTimeout(()=>reject(new Error(label+' dauert zu lange. Bitte erneut versuchen.')),ms);})]).finally(()=>clearTimeout(timer));
+  }
   function database() {
     if (dbPromise) return dbPromise;
     dbPromise = new Promise((resolve, reject) => {
       if (!window.indexedDB) { reject(new Error('Lokales Speichern wird von diesem Browser nicht unterstützt.')); return; }
       const request = indexedDB.open('meal-match-cloud-v1', 1);
+      const timeout=setTimeout(()=>reject(new Error('Der lokale Speicher antwortet nicht. Bitte andere Meal-Match-Tabs schließen und erneut versuchen.')),12000);
       request.onupgradeneeded = () => request.result.createObjectStore('documents');
-      request.onerror = () => reject(new Error('Der lokale Speicher konnte nicht geöffnet werden.'));
+      request.onerror = () => {clearTimeout(timeout);reject(new Error('Der lokale Speicher konnte nicht geöffnet werden.'));};
       request.onblocked = () => reject(new Error('Bitte schließe andere Meal-Match-Tabs und versuche es erneut.'));
-      request.onsuccess = () => { const db = request.result; db.onversionchange = () => db.close(); resolve(db); };
+      request.onsuccess = () => { clearTimeout(timeout); const db = request.result; db.onversionchange = () => db.close(); resolve(db); };
     });
+    dbPromise=dbPromise.catch(error=>{dbPromise=null;throw error;});
     return dbPromise;
   }
   function storage(id) {
@@ -32,18 +39,20 @@
         const db = await database();
         return new Promise((resolve, reject) => {
           const transaction = db.transaction('documents', 'readonly');
+          const timeout=setTimeout(()=>{transaction.abort();reject(new Error('Lokaler Speicher antwortet nicht.'));},12000);
           const request = transaction.objectStore('documents').get(key);
-          request.onsuccess = () => resolve(request.result || null);
-          request.onerror = () => reject(request.error);
+          request.onsuccess = () => {clearTimeout(timeout);resolve(request.result || null);};
+          request.onerror = () => {clearTimeout(timeout);reject(request.error);};
         });
       },
       async save(value) {
         const db = await database();
         return new Promise((resolve, reject) => {
           const transaction = db.transaction('documents', 'readwrite');
+          const timeout=setTimeout(()=>{transaction.abort();reject(new Error('Lokales Speichern dauert zu lange. Bitte erneut versuchen.'));},12000);
           transaction.objectStore('documents').put(value, key);
-          transaction.oncomplete = () => resolve();
-          transaction.onabort = transaction.onerror = () => reject(transaction.error || new Error('Lokales Speichern fehlgeschlagen.'));
+          transaction.oncomplete = () => {clearTimeout(timeout);resolve();};
+          transaction.onabort = transaction.onerror = () => {clearTimeout(timeout);reject(transaction.error || new Error('Lokales Speichern fehlgeschlagen.'));};
         });
       }
     };
@@ -52,6 +61,7 @@
   function remembered() { try { return JSON.parse(localStorage.getItem(hintKey) || 'null'); } catch (_) { return null; } }
   const online = () => navigator.onLine !== false;
   function message(error) {
+    if(error?.name==='AbortError')return 'Die Cloud antwortet nicht rechtzeitig. Bitte erneut versuchen.';
     if (!online() || /fetch|network/i.test(error?.message || '')) return 'Die Verbindung ist gerade nicht verfügbar. Versuche es mit Internet erneut.';
     if (/invalid login|invalid credentials/i.test(error?.message || '')) return 'E-Mail oder Passwort stimmen nicht.';
     if (/email not confirmed/i.test(error?.message || '')) return 'Deine E-Mail-Adresse ist noch nicht bestätigt.';
@@ -61,7 +71,7 @@
   }
   function transport(id) {
     async function request(method, data, revision, columns = 'user_id,data,revision,updated_at') {
-      const {data:auth,error:authError}=await client.auth.getSession();
+      const {data:auth,error:authError}=await deadline(client.auth.getSession(),'Die Anmeldung');
       if(authError)throw new Error(message(authError));
       const session=auth?.session;
       if(!session||session.user.id!==id)throw new Error('Bitte mit dem zu diesem Datenstand gehörenden Konto anmelden.');
@@ -91,7 +101,7 @@
     });
   }
   function stop() {
-    engine?.stop(); engine = null; cloudTransport = null; observedRevision = undefined; hintError = ''; versionCheck = null; checkEpoch++;
+    engine?.stop(); engine = null; cloudTransport = null; observedRevision = undefined; hintError = ''; versionCheck = null; direction='local'; checkEpoch++;
     if (channel) { client?.removeChannel(channel).catch(() => {}); channel = null; }
     releaseEditor?.(); releaseEditor = null;
   }
@@ -107,13 +117,15 @@
     document.querySelectorAll('[data-cloud-action="login"]').forEach(button => { button.hidden = Boolean(account); });
     const save = document.querySelector('[data-action="save-file"]');
     if (save) {
-      save.textContent = status?.conflict ? 'Konflikt lösen' : status?.saving ? 'Abgleich …' : remoteChanged && !status?.pending || status?.ready && !status.loaded ? 'Cloud laden' : 'Synchronisieren';
-      save.disabled = !account || !status?.ready || secondary || recovering || status.saving || !online() || !needsSync;
+      save.textContent = status?.saving || transferring ? 'Wird aktualisiert …' : !status?.loaded || direction==='remote' ? 'Gerätestand updaten' : 'Cloudstand updaten';
+      save.disabled = !account || !status?.ready || secondary || recovering || transferring || status.saving || !online() || !needsSync;
       save.title = !online() ? 'Für den Cloud-Abgleich brauchst du Internet.' : needsSync ? 'Cloud und Gerät jetzt abgleichen. Lokale Änderungen bleiben bis dahin auf diesem Gerät.' : 'Keine ausstehenden Änderungen. Im Menü kannst du den Cloudstand prüfen.';
     }
+    const loading=document.getElementById('transfer-loading');
+    if(loading){loading.hidden=!(busy||transferring||versionCheck||status?.saving||account&&!status?.ready);loading.setAttribute?.('aria-label',transferring?'Datenstand wird aktualisiert':'Vorgang läuft');}
     const name = document.getElementById('file-name'), note = document.getElementById('file-status');
     if (name) name.textContent = account ? (account.email || 'Meal Match') : 'Meal Match Cloud';
-    let text = !client ? 'Cloud-Verbindung konnte nicht gestartet werden' : !account ? 'Bitte anmelden' : secondary ? 'In einem anderen Tab geöffnet' : !status?.ready ? 'Dein Stand wird geladen …' : !status.loaded ? 'Cloudstand per Klick laden' : status.conflict ? 'Gleichzeitige Änderungen · Auswahl nötig' : status.storageError || cacheError ? 'Lokale Sicherung fehlgeschlagen' : status.saving ? 'Wird abgeglichen …' : queuedChanges ? 'Wird auf diesem Gerät gespeichert …' : status.pending ? (!online() ? 'Offline gespeichert · Sync ausstehend' : 'Lokal gespeichert · Sync ausstehend') : status.error || hintError ? 'Cloud gerade nicht erreichbar' : status.remotePending ? 'Fenster schließen, dann synchronisieren' : remoteChanged ? 'Cloud geändert · zum Laden synchronisieren' : !online() ? 'Offline · Stand auf diesem Gerät' : status.revision === null ? 'Bereit · JSON laden oder neu beginnen' : 'Keine ausstehenden Änderungen';
+    let text = !client ? 'Cloud-Verbindung konnte nicht gestartet werden' : !account ? 'Bitte anmelden' : secondary ? 'In einem anderen Tab geöffnet' : !status?.ready ? 'Dein Stand wird geladen …' : !status.loaded ? 'Cloudstand per Klick laden' : status.conflict ? 'Stände unterscheiden sich · Cloudstand updaten'  : status.storageError || cacheError ? 'Lokale Sicherung fehlgeschlagen' : status.saving ? 'Wird abgeglichen …' : queuedChanges ? 'Wird auf diesem Gerät gespeichert …' : status.pending ? (!online() ? 'Offline gespeichert · Sync ausstehend' : 'Lokal gespeichert · Sync ausstehend') : status.error || hintError ? 'Cloud gerade nicht erreichbar' : status.remotePending ? 'Fenster schließen, dann synchronisieren' : remoteChanged ? 'Cloud geändert · zum Laden synchronisieren' : !online() ? 'Offline · Stand auf diesem Gerät' : status.revision === null ? 'Bereit · JSON laden oder neu beginnen' : 'Keine ausstehenden Änderungen';
     if (note) { note.textContent = text; note.classList.toggle('file-dirty',Boolean(status?.pending || status?.conflict || status?.storageError)); }
     document.querySelectorAll('[data-cloud-action="use-local"],[data-cloud-action="use-remote"]').forEach(button=>{button.disabled=Boolean(status?.saving);});
     document.querySelectorAll('[data-cloud-action="check-cloud"]').forEach(button=>{button.disabled=!account||!status?.ready||secondary||!online();});
@@ -136,22 +148,22 @@
       panel.hidden = !warning;
       const type = status.conflict ? 'conflict' : status.storageError ? 'storage' : status.remotePending ? 'remote' : status.error || hintError ? 'error' : 'first';
       panel.dataset.view = type;
-      panel.innerHTML = '<div class="cloud-notice '+(status.conflict||status.storageError?'attention':'')+'"><p>'+esc(status.conflict ? 'Auf zwei Geräten wurde gleichzeitig etwas geändert. Beide Stände sind erhalten.' : status.storageError || status.error || hintError || (status.remotePending ? 'Schließe das geöffnete Fenster und tippe dann auf Synchronisieren, um den Cloudstand zu laden.' : 'Lade einmal deine neueste Handy-JSON und tippe danach auf Synchronisieren.'))+'</p><button class="button compact" data-cloud-action="'+(status.conflict?'conflict':type==='first'?'initial-import':'retry')+'">'+(status.conflict?'Stände vergleichen':type==='first'?'JSON laden':'Erneut versuchen')+'</button></div>';
+      panel.innerHTML = '<div class="cloud-notice '+(status.conflict||status.storageError?'attention':'')+'"><p>'+esc(status.conflict ? 'Die Stände unterscheiden sich. Cloudstand updaten überschreibt die Cloud mit diesem Gerät. Über das Menü kannst du stattdessen den Cloudstand prüfen.' : status.storageError || status.error || hintError || (status.remotePending ? 'Schließe das geöffnete Fenster und tippe dann auf Synchronisieren, um den Cloudstand zu laden.' : 'Lade einmal deine neueste Handy-JSON und tippe danach auf Synchronisieren.'))+'</p><button class="button compact" data-cloud-action="'+(status.conflict?'conflict':type==='first'?'initial-import':'retry')+'">'+(status.conflict?'Cloudstand updaten':type==='first'?'JSON laden':'Erneut versuchen')+'</button></div>';
     }
   }
   // Check only the revision when the app is opened or focused. Never load recipes here.
-  async function checkCloud() {
+  async function checkCloud(explicit=false) {
     if (!engine || !cloudTransport || !online()) { renderStatus(); return; }
     if (versionCheck) return versionCheck;
     const target = engine, wire = cloudTransport, epoch = checkEpoch;
     const request = (async () => {
       try {
         const revision = await wire.readRevision();
-        if (engine === target && epoch === checkEpoch) { observedRevision = revision; hintError = ''; }
+        if (engine === target && epoch === checkEpoch) { observedRevision = revision; hintError = ''; if(explicit)direction=revision!==null&&(revision!==target.status().revision||target.status().pending||target.status().conflict)?'remote':'local'; }
       } catch (error) { if (engine === target && epoch === checkEpoch) hintError = message(error); }
       finally { if (versionCheck === request) versionCheck = null; renderStatus(); }
     })();
-    versionCheck = request;
+    versionCheck = request; renderStatus();
     return request;
   }
   function acknowledged() {
@@ -175,6 +187,23 @@
     const status = target.status();
     if (status.conflict) conflictDialog();
     else if (!status.error && !status.pending && !status.remotePending) bridge.toast('Mit der Cloud synchronisiert.');
+  }
+  async function updateNow(forcedDirection) {
+    const target=engine;
+    if(!target||!target.status().ready||target.status().saving||transferring)return;
+    if(!online()){bridge.toast('Zum Aktualisieren brauchst du Internet.');return;}
+    if(bridge.dialogOpen()&&!forcedDirection){bridge.toast('Schließe zuerst das geöffnete Fenster.');return;}
+    const selected=forcedDirection || (!target.status().loaded?'remote':direction);
+    transferring=true;checkEpoch++;hintError='';renderStatus();
+    try {
+      await queued.catch(()=>{});
+      if(engine!==target)return;
+      const done=await target.overwrite(selected);
+      if(engine!==target)return;
+      if(done){observedRevision=target.status().revision;direction='local';acknowledged();if(forcedDirection)bridge.closeDialog();bridge.toast(selected==='local'?'Cloudstand aktualisiert.':'Gerätestand aktualisiert.');}
+      else hintError=target.status().error || 'Die Übertragung wurde nicht abgeschlossen. Bitte erneut versuchen.';
+    } catch(error){if(engine===target)hintError=message(error);}
+    finally {transferring=false;renderStatus();}
   }
   async function activate(user) {
     if(activatingUser===user.id)return;
@@ -220,10 +249,10 @@
     authError = '';
     if (secondary && account) { const user = account; account = null; await activate(user); return; }
     if (!client) { location.reload(); return; }
-    const {data,error} = await client.auth.getSession();
+    const {data,error} = await deadline(client.auth.getSession(),'Die Anmeldung');
     if (error) authError = message(error);
     if (data?.session) await sessionChanged('SIGNED_IN',data.session);
-    if (engine) await syncNow();
+    if (engine) await updateNow();
     renderStatus();
   }
   window.MealMatchSync = {
@@ -231,11 +260,12 @@
     connected:()=>Boolean(account && engine?.status().loaded),
     canReload:()=>!bridge.dialogDirty() && (!engine?!bridge.meaningful():Boolean((engine.status().loaded || !bridge.meaningful()) && engine.status().durable && queuedChanges===0 && bridge.fingerprint(bridge.state())===bridge.fingerprint(engine.data()))),
     canReplace:()=>Boolean(account && engine?.status().loaded),
-    syncNow,
+    syncNow, updateNow,
     status:()=>engine?.status() || {ready:false,loaded:false,durable:false},
   };
   window.addEventListener('meal-match:change', () => {
     if (!engine?.status().ready || !engine.status().loaded) return;
+    direction='local';
     const target=engine,value=bridge.state();queuedChanges++;
     queued=queued.catch(()=>{}).then(()=>engine===target?target.accept(value):undefined).then(()=>{if(engine===target){cacheError='';}}).catch(error=>{if(engine===target){cacheError=message(error);renderStatus();}}).finally(()=>{if(engine===target){queuedChanges--;renderStatus();}});
   });
@@ -266,11 +296,11 @@
     document.getElementById('file-menu').open = false;
     try {
       if (action === 'retry') await retry();
-      else if (action === 'sync-now') await syncNow();
-      else if (action === 'check-cloud') { await checkCloud(); if(engine&&!engine.status().pending&&!engine.status().conflict&&observedRevision===engine.status().revision&&!hintError)bridge.toast('Keine neuen Cloud-Änderungen.'); }
+      else if (action === 'sync-now') await updateNow();
+      else if (action === 'check-cloud') { if(versionCheck)await versionCheck; await checkCloud(true); if(engine&&!engine.status().pending&&!engine.status().conflict&&observedRevision===engine.status().revision&&!hintError)bridge.toast('Keine neuen Cloud-Änderungen.'); }
       else if (action === 'login') { panel.hidden = false; document.getElementById('cloud-email')?.focus(); }
       else if (action === 'initial-import') bridge.loadFile();
-      else if (action === 'conflict') conflictDialog();
+      else if (action === 'conflict') await updateNow();
       else if (action === 'account') bridge.dialog('Dein Konto','<p>'+esc(account?.email||'')+'</p><p class="muted">'+esc(document.getElementById('file-status').textContent)+'</p><div class="modal-footer"><button class="button" data-action="close-modal">Schließen</button>'+(engine?.status().backup?'<button class="button" data-cloud-action="export-backup">Konfliktsicherung laden</button>':'')+'<button class="button" data-cloud-action="logout">Auf diesem Gerät abmelden</button></div>');
       else if (action === 'logout') {
         await queued.catch(()=>{}); await engine?.flushLocal();
@@ -287,10 +317,7 @@
       else if (action === 'export-remote') { const remote=engine.status().conflict?.remote?.data; if(remote)bridge.exportJSON(remote,'meal-match-cloud.json'); }
       else if (action === 'export-backup') { const backup=engine.backup(); if(backup?.local)bridge.exportJSON(backup.local,'meal-match-konfliktsicherung-geraet.json'); }
       else if (action === 'use-local' || action === 'use-remote') {
-        button.disabled = true;
-        const resolved = await engine.resolve(action==='use-local'?'local':'remote');
-        if (resolved) { acknowledged(); bridge.closeDialog(); renderStatus(); bridge.toast('Datenstand übernommen.'); }
-        else { conflictDialog(); bridge.toast(engine.status().error || 'Bitte die Stände noch einmal prüfen.'); }
+        await updateNow(action==='use-local'?'local':'remote');
       }
     } catch (error) { bridge.toast(message(error)); }
   });
@@ -304,7 +331,7 @@
       if (!window.supabase?.createClient || !window.MealMatchSyncCore || !bridge) throw new Error('Die Cloud-Bibliothek konnte nicht geladen werden.');
       client = window.supabase.createClient(URL,KEY,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true,flowType:'pkce',storageKey:'meal-match-auth:fhclqhuuvepgkpthgmva'}});
       client.auth.onAuthStateChange((event,session)=>{setTimeout(()=>sessionChanged(event,session).catch(error=>{authError=message(error);renderStatus();}),0);});
-      const {data,error} = await client.auth.getSession();
+      const {data,error} = await deadline(client.auth.getSession(),'Die Anmeldung');
       if (error) authError = message(error);
       await sessionChanged('INITIAL_SESSION',data?.session || null);
     } catch (error) { authError=message(error); }
