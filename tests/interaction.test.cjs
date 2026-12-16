@@ -125,7 +125,7 @@ test('Invalid/overlapping group imports leave the currently loaded state intact'
 
 test('Compact file menu keeps save visible and secondary actions in its disclosure',()=>{
  const start=html.indexOf('<div class="file-actions">'),end=html.indexOf('<div id="file-error"',start),bar=html.slice(start,end);
- assert(bar.indexOf('data-action="save-file"')<bar.indexOf('<details class="file-menu"'));
+ assert(bar.indexOf('data-cloud-action="upload"')<bar.indexOf('<details class="file-menu"'));assert(bar.indexOf('data-cloud-action="download"')<bar.indexOf('<details class="file-menu"'));
  assert(bar.indexOf('data-action="load-file"')>bar.indexOf('<details class="file-menu"'));assert(!bar.includes('data-pwa-action="install"'));
  assert(source.includes('class="list-tools"'));assert(fs.readFileSync('styles.css','utf8').includes('.card-open::after'));
 });

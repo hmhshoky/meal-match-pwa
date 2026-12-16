@@ -29,7 +29,7 @@ function browser({user=null,cache=new Map(),rows=new Map(),online=true,reorder=f
   async emit(type,windowEvent=true){for(const fn of (windowEvent?winEvents:docEvents)[type]??[])await fn({});await settle()},
   async tick(ms=60000){for(const [id,timer]of [...timers])if(timer.ms<=ms){timers.delete(id);await timer.fn()}for(const timer of intervals.values())for(let n=0;n<Math.floor(ms/timer.ms);n++)await timer.fn();await settle()},
   notify(row){for(const fn of realtime)fn({eventType:row?'UPDATE':'DELETE',new:row??{}})},
-  get syncButton(){return node('[data-action="save-file"]')},
+  get syncButton(){return node('[data-cloud-action="upload"]')},get downloadButton(){return node('[data-cloud-action="download"]')},
   import(data){context.fixture=JSON.stringify(data);run('window.MealMatchFiles.importText(fixture)')},sync:()=>run('window.MealMatchSync.syncNow()'),status:()=>clone(run('window.MealMatchSync.status()')),state:()=>clone(run('window.MealMatchBridge.state()')),switchUser(user){session={user,access_token:'token-'+user.id};authCallback('SIGNED_IN',session)}};
 }
 const user={id:'owner-a',email:'meal@example.test'};
@@ -66,8 +66,8 @@ const writes=a=>a.requests.filter(r=>r.options.method!=='GET');
 const row=(name='Reisbowl',revision=1)=>({user_id:user.id,revision,data:{...clone(fixture),recipes:[{...clone(fixture.recipes[0]),name}]}});
 test('Opening a new device checks only metadata; data loads exclusively after pressing Sync',async()=>{
  const rows=new Map([[user.id,row()]]),a=browser({user,rows});await settle();
- assert.equal(fullReads(a).length,0);assert.equal(writes(a).length,0);assert(a.node('app').hidden);assert.equal(a.syncButton.disabled,false);assert.equal(a.syncButton.textContent,'Gerätestand updaten');
- await a.cloudClick('sync-now');assert.equal(fullReads(a).length,1);assert.equal(a.state().recipes[0].name,'Reisbowl');assert(a.syncButton.disabled);
+ assert.equal(fullReads(a).length,0);assert.equal(writes(a).length,0);assert(a.node('app').hidden);assert.equal(a.downloadButton.disabled,false);assert.equal(a.syncButton.disabled,true);
+ await a.cloudClick('sync-now');assert.equal(fullReads(a).length,1);assert.equal(a.state().recipes[0].name,'Reisbowl');assert(a.downloadButton.disabled);
 });
 test('Local edits enable the button and idle time never uploads them',async()=>{
  const a=browser({user,rows:new Map([[user.id,row()]])});await settle();await a.sync();a.requests.length=0;assert(a.syncButton.disabled);
@@ -85,12 +85,12 @@ test('Online cached edits survive restart, focus, reconnection and auth refresh 
 test('Realtime activates the button but cannot load cloud data before the next click',async()=>{
  const a=browser({user,rows:new Map([[user.id,row()]])});await settle();await a.sync();a.requests.length=0;
  const newer=row('Neuer Cloudstand',2);a.rows.set(user.id,newer);a.notify(newer);await settle();await a.tick();
- assert.equal(a.syncButton.disabled,false);assert.equal(a.syncButton.textContent,'Cloudstand updaten');assert.equal(a.state().recipes[0].name,'Reisbowl');assert.equal(a.requests.length,0);
+ assert.equal(a.downloadButton.disabled,false);assert(a.syncButton.disabled);assert.equal(a.state().recipes[0].name,'Reisbowl');assert.equal(a.requests.length,0);
  await a.sync();assert.equal(a.state().recipes[0].name,'Neuer Cloudstand');assert.equal(fullReads(a).length,1);assert(a.syncButton.disabled);
 });
 test('A missed remote notification is detected by a metadata check when returning to the app',async()=>{
  const a=browser({user,rows:new Map([[user.id,row()]])});await settle();await a.sync();a.rows.set(user.id,row('Auf anderem Gerät',2));a.requests.length=0;
- await a.emit('visibilitychange',false);assert.equal(fullReads(a).length,0);assert.equal(writes(a).length,0);assert.equal(a.syncButton.disabled,false);assert.equal(a.state().recipes[0].name,'Reisbowl');
+ await a.emit('visibilitychange',false);assert.equal(fullReads(a).length,0);assert.equal(writes(a).length,0);assert.equal(a.downloadButton.disabled,false);assert.equal(a.state().recipes[0].name,'Reisbowl');
  await a.sync();assert.equal(a.state().recipes[0].name,'Auf anderem Gerät');
 });
 test('Undoing the last local change disables Sync again without writing to the cloud',async()=>{
@@ -113,10 +113,10 @@ test('Manual Sync waits for an open editor to close instead of discarding it',as
 test('Explicit upload replaces a divergent cloud document; explicit check selects download',async()=>{
  const a=browser({user,rows:new Map([[user.id,row()]])});await settle();await a.sync();
  await a.click('toggle-pantry','rice');await settle();a.rows.set(user.id,row('Other device',2));
- assert.equal(a.syncButton.textContent,'Cloudstand updaten');await a.run('window.MealMatchSync.updateNow()');
+ assert.equal(a.syncButton.disabled,false);await a.cloudClick('upload');
  assert.deepEqual(a.rows.get(user.id).data.pantry,['rice']);assert.equal(a.rows.get(user.id).revision,3);assert(!a.status().pending);
- a.rows.set(user.id,row('Download this',4));await a.cloudClick('check-cloud');assert.equal(a.syncButton.textContent,'Gerätestand updaten');
- await a.run('window.MealMatchSync.updateNow()');assert.equal(a.state().recipes[0].name,'Download this');assert.equal(a.rows.get(user.id).revision,4);
+ a.rows.set(user.id,row('Download this',4));await a.cloudClick('check-cloud');assert.equal(a.downloadButton.disabled,false);
+ await a.cloudClick('download');assert.equal(a.state().recipes[0].name,'Download this');assert.equal(a.rows.get(user.id).revision,4);
  assert.equal(a.node('transfer-loading').hidden,true);
 });
 
@@ -127,15 +127,23 @@ test('Stalled authentication ends the upload with an error and re-enables contro
  a.hangAuth=false;await a.run('window.MealMatchSync.updateNow()');assert(!a.status().pending);
 });
 
-test('Explicit cloud check also offers download when only local edits differ from the cloud',async()=>{
+test('A metadata check cannot enable Download merely because there are local edits',async()=>{
  const a=browser({user,rows:new Map([[user.id,row()]])});await settle();await a.sync();await a.click('toggle-pantry','rice');await settle();
- await a.cloudClick('check-cloud');assert.equal(a.syncButton.textContent,'Gerätestand updaten');await a.run('window.MealMatchSync.updateNow()');
- assert.deepEqual(a.state().pantry,[]);assert.equal(a.rows.get(user.id).revision,1);
+ await a.cloudClick('check-cloud');assert(a.downloadButton.disabled);assert.equal(a.syncButton.disabled,false);
+ const count=a.requests.length;await a.cloudClick('download');assert.equal(a.requests.length,count);assert.deepEqual(a.state().pantry,['rice']);
 });
-
 test('JSONB key reordering cannot reject a successful cloud write or leave it pending',async()=>{
  const a=browser({user,rows:new Map([[user.id,row()]]),reorder:true});await settle();await a.sync();
  await a.click('toggle-pantry','rice');await settle();await a.run('window.MealMatchSync.updateNow()');
  assert.equal(a.status().error,'');assert.equal(a.status().pending,false);assert.equal(a.status().revision,2);
  assert.deepEqual(a.rows.get(user.id).data.pantry,['rice']);
+});
+
+test('Upload and Download remain independent when both devices have changes',async()=>{
+ const a=browser({user,rows:new Map([[user.id,row()]])});await settle();await a.sync();assert(a.syncButton.disabled);assert(a.downloadButton.disabled);
+ await a.click('toggle-pantry','rice');await settle();assert.equal(a.syncButton.disabled,false);assert(a.downloadButton.disabled);
+ a.rows.set(user.id,row('Changed cloud',2));a.notify(row('Changed cloud',2));await settle();assert.equal(a.syncButton.disabled,false);assert.equal(a.downloadButton.disabled,false);
+ await a.cloudClick('check-cloud');assert.equal(a.syncButton.disabled,false);assert.equal(a.downloadButton.disabled,false);
+ await a.cloudClick('download');assert.deepEqual(a.state().pantry,[]);assert.equal(a.state().recipes[0].name,'Changed cloud');assert(a.syncButton.disabled);assert(a.downloadButton.disabled);
+ a.requests.length=0;await a.cloudClick('upload');await a.cloudClick('download');assert.equal(a.requests.length,0);
 });

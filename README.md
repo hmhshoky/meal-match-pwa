@@ -209,16 +209,28 @@ Handy-Hinweise verschwinden nach der Hälfte der bisherigen Zeit: mit Rückgäng
 nach 4 statt 8 Sekunden, sonst nach 1,75 statt 3,5 Sekunden. Am PC bleibt die
 Anzeigedauer unverändert.
 
-## Gerichteter Cloud-Abgleich
+## Upload und Download
 
-Der obere Button heißt **Cloudstand updaten** und ersetzt die Cloud ausdrücklich
-mit dem aktuellen Gerätestand, auch bei zuvor abweichenden Versionen.
-**Cloud auf Änderungen prüfen** im Menü prüft die Cloudversion. Bei Abweichung
-wechselt der Button zu **Gerätestand updaten**: dieser übernimmt den Cloudstand
-und ersetzt damit den lokalen Stand. Neue lokale Änderungen schalten wieder
-auf die Upload-Richtung zurück. Auf neuen Geräten wird zuerst geladen.
+Oben sind immer zwei beschriftete SVG-Icons sichtbar (mit Titel und zugänglichem
+Namen). **Upload** wird nur bei ausstehenden lokalen Änderungen aktiv und
+überschreibt den Cloudstand mit diesem Gerätestand. **Download** wird aktiv,
+wenn eine andere Cloudversion erkannt wurde, und ersetzt den Gerätestand durch
+den Cloudstand. Auf neuen Geräten dient Download dem erstmaligen Laden.
+Sind beide Stände geändert, sind beide Aktionen verfügbar; die geklickte Richtung
+entscheidet. Nach erfolgreicher Übernahme werden die Buttons entsprechend deaktiviert.
+
+**Cloud auf Änderungen prüfen** im Menü fragt nur Benutzer-ID und Versionsnummer
+ab und überträgt keine Rezepte. Dieselbe kleine Prüfung erfolgt beim Öffnen,
+Zurückkehren in die App und Wiederverbinden. Realtime-Nachrichten melden Updates
+auf anderen Geräten; die Postgres-Nachricht kann dabei den gesamten geänderten
+Datensatz enthalten. Die App übernimmt diesen erst beim manuellen Download.
+Es gibt keine regelmäßigen Komplettabrufe und keine automatischen Uploads.
+
+Ein Upload liest den vorherigen Cloudstand für die lokale Konfliktsicherung und
+erhält nach dem Schreiben den bestätigten Datensatz zurück. Ein Download liest
+den vollständigen Stand einmal. Anmeldung, Versionsprüfungen und Realtime
+verursachen zusätzlichen Datenverkehr. Seitendateien liegen auf GitHub Pages.
 Vor dem Ersetzen werden beide Varianten lokal gesichert. Eine weitere Änderung
-während des Schreibens wird weiterhin erkannt und erfordert einen erneuten Klick.
-Ein unbestimmter Ladebalken unten zeigt Cloud-Vorgänge und Versionsprüfungen.
-Anmeldung und lokaler Speicher haben Zeitlimits; Fehler beenden den Ladezustand
-und lassen ausstehende Änderungen für einen neuen Versuch erhalten.
+während des Schreibens wird erkannt und erfordert einen erneuten Klick.
+Ein Ladebalken unten zeigt Cloud-Vorgänge und Versionsprüfungen. Zeitlimits beenden
+hängende Vorgänge; ausstehende Änderungen bleiben für einen neuen Versuch erhalten.
