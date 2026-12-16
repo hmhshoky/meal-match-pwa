@@ -147,7 +147,8 @@ function fingerprint(data){
   const result={...data};
   for(const key of ['pantry','plan','extras','checked','shoppingExcluded'])result[key]=[...(data[key]||[])].sort();
   result.extraRecipes=[...(data.extraRecipes||[])].sort((a,b)=>a.ingredientId.localeCompare(b.ingredientId)||a.recipeId.localeCompare(b.recipeId));
-  return JSON.stringify(result);
+  // JSONB may reorder object keys. Compare content while preserving array order.
+  return JSON.stringify(result,(_key,value)=>value&&typeof value==='object'&&!Array.isArray(value)?Object.fromEntries(Object.keys(value).sort().map(key=>[key,value[key]])):value);
 }
 let state=createInitialState();
 fileMeta.savedFingerprint=fingerprint(state);

@@ -61,9 +61,10 @@
         await setConflict(latest); return;
       }
       const row = checkedRow(result);
-      if ((expected === null && row.revision !== 1) || (expected !== null && row.revision !== expected + 1) || !same(row.data, sent)) {
+      if ((expected === null && row.revision !== 1) || (expected !== null && row.revision !== expected + 1)) {
         throw new Error('Der Versionsschutz der Cloud stimmt nicht mit der App überein. Bitte die SQL-Einrichtung prüfen.');
       }
+      if (!same(row.data, sent)) throw new Error('Die Cloud hat einen anderen Inhalt bestätigt. Dein Gerätestand bleibt für einen erneuten Versuch erhalten.');
       base = copy(row.data); revision = row.revision; pending = !same(data, sent);
       error = ''; loaded = true; await persist(); emit();
     }

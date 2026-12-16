@@ -3,9 +3,10 @@ const root=path.resolve(__dirname,'..');
 const inline=fs.readFileSync(path.join(root,'app.js'),'utf8');
 const core=fs.readFileSync(path.join(root,'sync-core.js'),'utf8'),cloud=fs.readFileSync(path.join(root,'cloud.js'),'utf8');
 const clone=v=>v==null?v:JSON.parse(JSON.stringify(v));
+const reverseKeys=v=>Array.isArray(v)?v.map(reverseKeys):v&&typeof v==='object'?Object.fromEntries(Object.keys(v).reverse().map(k=>[k,reverseKeys(v[k])])):v;
 const fixture={format:'meal-match',schemaVersion:2,ingredients:[{id:'rice',name:'Reis',category:'Sonstiges'}],recipes:[{id:'bowl',name:'Reisbowl',items:[{ingredientId:'rice',role:'required'}]}],pantry:[]};
 const settle=async()=>{for(let n=0;n<12;n++)await new Promise(r=>setImmediate(r));};
-function browser({user=null,cache=new Map(),rows=new Map(),online=true}={}){
+function browser({user=null,cache=new Map(),rows=new Map(),online=true,reorder=false}={}){
  const nodes=new Map(),docEvents={},winEvents={},requests=[],local=new Map(),timers=new Map(),intervals=new Map(),realtime=[];let hangAuth=false,nextTimer=0,authCallback,session=user?{user,access_token:'token-'+user.id}:null;
  function on(events,type,fn){(events[type]??=[]).push(fn)}
  function node(id){if(!nodes.has(id))nodes.set(id,{id,innerHTML:'',textContent:'',value:'',hidden:false,disabled:false,dataset:{},open:false,scrollTop:0,classList:{add(){},remove(){},toggle(){}},focus(){},close(){this.open=false},showModal(){this.open=true},contains(){return false},addEventListener(type,fn){on(docEvents,'node:'+id+':'+type,fn)},querySelector(){return null},querySelectorAll(){return[]}});return nodes.get(id)}
@@ -18,7 +19,7 @@ function browser({user=null,cache=new Map(),rows=new Map(),online=true}={}){
   if(options.method==='GET')return{ok:true,json:async()=>row?[Object.fromEntries(parsed.searchParams.get('select').split(',').map(key=>[key,clone(row[key])]))]:[]};
   if(options.method==='POST'&&row)return{ok:false,json:async()=>({code:'23505'})};
   if(options.method==='PATCH'&&(!row||parsed.searchParams.get('revision')!=='eq.'+row.revision))return{ok:true,json:async()=>[]};
-  const saved={user_id:id,data:JSON.parse(options.body).data,revision:(row?.revision??0)+1};rows.set(id,saved);return{ok:true,json:async()=>[clone(saved)]};
+  const saved={user_id:id,data:JSON.parse(options.body).data,revision:(row?.revision??0)+1};rows.set(id,saved);return{ok:true,json:async()=>[reorder?reverseKeys(clone(saved)):clone(saved)]};
  }});
  vm.runInContext(inline,context);vm.runInContext(core,context);window.MealMatchSyncCore=context.MealMatchSyncCore;vm.runInContext(cloud,context);
  const run=code=>vm.runInContext(code,context);
@@ -130,4 +131,11 @@ test('Explicit cloud check also offers download when only local edits differ fro
  const a=browser({user,rows:new Map([[user.id,row()]])});await settle();await a.sync();await a.click('toggle-pantry','rice');await settle();
  await a.cloudClick('check-cloud');assert.equal(a.syncButton.textContent,'Gerätestand updaten');await a.run('window.MealMatchSync.updateNow()');
  assert.deepEqual(a.state().pantry,[]);assert.equal(a.rows.get(user.id).revision,1);
+});
+
+test('JSONB key reordering cannot reject a successful cloud write or leave it pending',async()=>{
+ const a=browser({user,rows:new Map([[user.id,row()]]),reorder:true});await settle();await a.sync();
+ await a.click('toggle-pantry','rice');await settle();await a.run('window.MealMatchSync.updateNow()');
+ assert.equal(a.status().error,'');assert.equal(a.status().pending,false);assert.equal(a.status().revision,2);
+ assert.deepEqual(a.rows.get(user.id).data.pantry,['rice']);
 });
