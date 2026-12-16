@@ -7,14 +7,14 @@ const reverseKeys=v=>Array.isArray(v)?v.map(reverseKeys):v&&typeof v==='object'?
 const fixture={format:'meal-match',schemaVersion:2,ingredients:[{id:'rice',name:'Reis',category:'Sonstiges'}],recipes:[{id:'bowl',name:'Reisbowl',items:[{ingredientId:'rice',role:'required'}]}],pantry:[]};
 const settle=async()=>{for(let n=0;n<12;n++)await new Promise(r=>setImmediate(r));};
 function browser({user=null,cache=new Map(),rows=new Map(),online=true,reorder=false}={}){
- const nodes=new Map(),docEvents={},winEvents={},requests=[],local=new Map(),timers=new Map(),intervals=new Map(),realtime=[];let hangAuth=false,nextTimer=0,authCallback,session=user?{user,access_token:'token-'+user.id}:null;
+ const nodes=new Map(),docEvents={},winEvents={},requests=[],local=new Map(),timers=new Map(),intervals=new Map(),realtime=[];let quotaExceeded=false,hangAuth=false,nextTimer=0,authCallback,session=user?{user,access_token:'token-'+user.id}:null;
  function on(events,type,fn){(events[type]??=[]).push(fn)}
  function node(id){if(!nodes.has(id))nodes.set(id,{id,innerHTML:'',textContent:'',value:'',hidden:false,disabled:false,dataset:{},open:false,scrollTop:0,classList:{add(){},remove(){},toggle(){}},focus(){},close(){this.open=false},showModal(){this.open=true},contains(){return false},addEventListener(type,fn){on(docEvents,'node:'+id+':'+type,fn)},querySelector(){return null},querySelectorAll(){return[]}});return nodes.get(id)}
  const indexedDB={open(){const req={};queueMicrotask(()=>{req.result={transaction(_name,mode){const tx={objectStore(){return{get(key){const get={};queueMicrotask(()=>{get.result=clone(cache.get(key));get.onsuccess?.()});return get},put(value,key){cache.set(key,clone(value));queueMicrotask(()=>tx.oncomplete?.())}}}};return tx}};req.onsuccess?.()});return req}};
  const sdk={auth:{getSession:async()=>hangAuth?await new Promise(()=>{}):({data:{session}}),onAuthStateChange(fn){authCallback=fn;queueMicrotask(()=>fn('INITIAL_SESSION',session));return{}},signOut:async()=>{session=null;authCallback('SIGNED_OUT',null);return{}},signInWithPassword:async()=>({error:{message:'Invalid login credentials'}})},channel(){return{on(_event,_options,fn){realtime.push(fn);return this},subscribe(fn){if(fn)queueMicrotask(()=>fn('SUBSCRIBED'));return this}}},removeChannel:async()=>{}};
  const navigator={onLine:online},window={addEventListener:(type,fn)=>on(winEvents,type,fn),dispatchEvent:event=>{for(const fn of winEvents[event.type]??[])fn(event)},scrollTo(){},confirm(){return true},indexedDB,supabase:{createClient(){return sdk}}};
  const context=vm.createContext({window,navigator,indexedDB,localStorage:{getItem:key=>local.get(key)||null,setItem:(key,v)=>local.set(key,v),removeItem:key=>local.delete(key)},URL,URLSearchParams,AbortController,Blob,TextEncoder,CSS:{escape:s=>s},location:{hash:''},console,CustomEvent:class{constructor(type){this.type=type}},setTimeout(fn,ms){const id=++nextTimer;if(ms===0)queueMicrotask(fn);else timers.set(id,{fn,ms});return id},clearTimeout(id){timers.delete(id)},setInterval(fn,ms){const id=++nextTimer;intervals.set(id,{fn,ms});return id},clearInterval(id){intervals.delete(id)},document:{activeElement:null,visibilityState:'visible',getElementById:node,querySelector:node,querySelectorAll(){return[]},addEventListener:(type,fn)=>on(docEvents,type,fn)},fetch:async(url,options)=>{
-  requests.push({url,options});if(!navigator.onLine)throw Error('network offline');
+  requests.push({url,options});if(quotaExceeded)return{ok:false,status:402,json:async()=>({message:'Quota exceeded'})};if(!navigator.onLine)throw Error('network offline');
   const parsed=new URL(url),id=options.headers.Authorization.replace('Bearer token-',''),row=rows.get(id);
   if(options.method==='GET')return{ok:true,json:async()=>row?[Object.fromEntries(parsed.searchParams.get('select').split(',').map(key=>[key,clone(row[key])]))]:[]};
   if(options.method==='POST'&&row)return{ok:false,json:async()=>({code:'23505'})};
@@ -25,7 +25,7 @@ function browser({user=null,cache=new Map(),rows=new Map(),online=true,reorder=f
  const run=code=>vm.runInContext(code,context);
  const click=async(action,id)=>{const event={target:{closest(selector){return selector==='[data-action]'?{dataset:{action,id},disabled:false}:null}}};for(const fn of docEvents.click??[])await fn(event)};
  const cloudClick=async action=>{const event={target:{closest(selector){return selector==='[data-cloud-action]'?{dataset:{cloudAction:action},disabled:false}:null}}};for(const fn of docEvents.click??[])await fn(event)};
- return{node,requests,cache,rows,navigator,run,click,cloudClick,set hangAuth(value){hangAuth=value},
+ return{node,requests,cache,rows,navigator,run,click,cloudClick,set hangAuth(value){hangAuth=value},set quotaExceeded(value){quotaExceeded=value},
   async emit(type,windowEvent=true){for(const fn of (windowEvent?winEvents:docEvents)[type]??[])await fn({});await settle()},
   async tick(ms=60000){for(const [id,timer]of [...timers])if(timer.ms<=ms){timers.delete(id);await timer.fn()}for(const timer of intervals.values())for(let n=0;n<Math.floor(ms/timer.ms);n++)await timer.fn();await settle()},
   notify(row){for(const fn of realtime)fn({eventType:row?'UPDATE':'DELETE',new:row??{}})},
@@ -146,4 +146,20 @@ test('Upload and Download remain independent when both devices have changes',asy
  await a.cloudClick('check-cloud');assert.equal(a.syncButton.disabled,false);assert.equal(a.downloadButton.disabled,false);
  await a.cloudClick('download');assert.deepEqual(a.state().pantry,[]);assert.equal(a.state().recipes[0].name,'Changed cloud');assert(a.syncButton.disabled);assert(a.downloadButton.disabled);
  a.requests.length=0;await a.cloudClick('upload');await a.cloudClick('download');assert.equal(a.requests.length,0);
+});
+
+test('Late notifications about an older own upload cannot unlock Download',async()=>{
+ const a=browser({user,rows:new Map([[user.id,row()]])});await settle();await a.sync();
+ await a.click('toggle-pantry','rice');await settle();await a.cloudClick('upload');
+ await a.click('toggle-pantry','rice');await settle();await a.cloudClick('upload');assert.equal(a.status().revision,3);assert(a.downloadButton.disabled);
+ a.notify(row('Delayed own notification',2));await settle();assert(a.downloadButton.disabled);
+ a.notify(row('Actually newer cloud',4));await settle();assert.equal(a.downloadButton.disabled,false);
+ a.notify(row('Delayed own notification',3));await settle();assert.equal(a.downloadButton.disabled,false);
+});
+
+test('A Supabase 402 restriction gives a clear error while preserving local changes',async()=>{
+ const a=browser({user,rows:new Map([[user.id,row()]])});await settle();await a.sync();await a.click('toggle-pantry','rice');await settle();
+ a.quotaExceeded=true;await a.cloudClick('upload');assert(a.status().pending);assert(a.status().durable);assert.deepEqual(a.state().pantry,['rice']);
+ assert(a.status().error.includes('Nutzungslimits'));assert(a.status().error.includes('lokaler Stand bleibt erhalten'));assert.equal(a.node('transfer-loading').hidden,true);
+ a.quotaExceeded=false;await a.cloudClick('upload');assert(!a.status().pending);assert(a.downloadButton.disabled);
 });

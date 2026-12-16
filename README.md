@@ -234,3 +234,9 @@ Vor dem Ersetzen werden beide Varianten lokal gesichert. Eine weitere Änderung
 während des Schreibens wird erkannt und erfordert einen erneuten Klick.
 Ein Ladebalken unten zeigt Cloud-Vorgänge und Versionsprüfungen. Zeitlimits beenden
 hängende Vorgänge; ausstehende Änderungen bleiben für einen neuen Versuch erhalten.
+
+Nach einem eigenen Upload werden ältere oder identische Echtzeitmeldungen ignoriert.
+Download wird nur bei einer tatsächlich neueren Cloudversion aktiv. Die manuelle
+Prüfung bleibt als expliziter Abgleich verfügbar, falls Meldungen verpasst wurden.
+Bei HTTP 402 erklärt die Oberfläche die Supabase-Tarif-/Nutzungseinschränkung.
+Lokale Änderungen bleiben dabei gespeichert und können später hochgeladen werden.

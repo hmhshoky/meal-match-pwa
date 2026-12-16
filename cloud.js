@@ -81,6 +81,7 @@
       const controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),15000);
       try{
         const response=await fetch(URL+'/rest/v1/meal_match_state?'+query,{method,signal:controller.signal,headers:{apikey:KEY,Authorization:'Bearer '+session.access_token,'Content-Type':'application/json',Prefer:'return=representation'},...(method==='GET'?{}:{body:JSON.stringify({data})})});
+        if(response.status===402)throw new Error('Supabase hat den Cloudzugriff wegen eines Tarif- oder Nutzungslimits eingeschränkt. Dein lokaler Stand bleibt erhalten. Prüfe die Usage-Anzeige in Supabase.');
         const body=await response.json();
         if(!response.ok){if(body.code==='23505')return{conflict:true};throw new Error(message(body));}
         if(!Array.isArray(body)||body.length>1)throw new Error('Die Cloud liefert einen ungültigen Datenstand.');
@@ -105,11 +106,20 @@
     if (channel) { client?.removeChannel(channel).catch(() => {}); channel = null; }
     releaseEditor?.(); releaseEditor = null;
   }
+  function observeRevision(revision) {
+    if(revision===null){observedRevision=null;return;}
+    if(!Number.isSafeInteger(revision)||revision<1)return;
+    const floor=Math.max(engine?.status().revision??0,observedRevision??0);
+    if(revision>=floor)observedRevision=revision;
+  }
+  function hasNewCloud(status=engine?.status()) {
+    return Boolean(status&&Number.isSafeInteger(observedRevision)&&(status.revision===null||observedRevision>status.revision));
+  }
   function renderStatus() {
     const status = engine?.status();
     if(engine&&status?.ready&&status.loaded&&!status.pending&&!status.conflict&&bridge.fingerprint(bridge.state())===bridge.fingerprint(engine.data()))bridge.ackCloud();
     const available = Boolean(account && status?.ready && status.loaded && !secondary);
-    const remoteChanged = observedRevision !== undefined && observedRevision !== status?.revision;
+    const remoteChanged = hasNewCloud(status);
     const needsSync = Boolean(status && (!status.loaded || status.pending || queuedChanges || status.error || hintError || status.storageError || status.remotePending || status.conflict || remoteChanged));
     app.hidden = !available || recovering;
     document.querySelectorAll('[data-action="load-file"],[data-action="download-data"]').forEach(button => { button.disabled = !available || bridge.fileBusy(); });
@@ -158,7 +168,7 @@
     const request = (async () => {
       try {
         const revision = await wire.readRevision();
-        if (engine === target && epoch === checkEpoch) { observedRevision = revision; hintError = '';  }
+        if (engine === target && epoch === checkEpoch) { observeRevision(revision); hintError = '';  }
       } catch (error) { if (engine === target && epoch === checkEpoch) hintError = message(error); }
       finally { if (versionCheck === request) versionCheck = null; renderStatus(); }
     })();
@@ -199,7 +209,7 @@
       if(engine!==target)return;
       const done=await target.overwrite(selected);
       if(engine!==target)return;
-      if(done){observedRevision=target.status().revision;acknowledged();if(document.getElementById('modal').dataset.kind==='cloud')bridge.closeDialog();bridge.toast(selected==='local'?'Cloudstand aktualisiert.':'Gerätestand aktualisiert.');}
+      if(done){observeRevision(target.status().revision);acknowledged();if(document.getElementById('modal').dataset.kind==='cloud')bridge.closeDialog();bridge.toast(selected==='local'?'Cloudstand aktualisiert.':'Gerätestand aktualisiert.');}
       else hintError=target.status().error || 'Die Übertragung wurde nicht abgeschlossen. Bitte erneut versuchen.';
     } catch(error){if(engine===target)hintError=message(error);}
     finally {transferring=false;renderStatus();}
@@ -225,7 +235,7 @@
       channel=client.channel('meal-match:'+user.id).on('postgres_changes',{event:'*',schema:'public',table:'meal_match_state',filter:'user_id=eq.'+user.id},payload=>{
         if(turn!==serial)return;
         const revision=payload.eventType==='DELETE'?null:payload.new?.revision;
-        if(revision===null||Number.isSafeInteger(revision)){observedRevision=revision;renderStatus();}
+        if(revision===null||Number.isSafeInteger(revision)){observeRevision(revision);renderStatus();}
         else checkCloud();
       }).subscribe(status=>{if(status==='SUBSCRIBED'&&turn===serial)checkCloud();});
       checkCloud();
@@ -296,7 +306,7 @@
     try {
       if (action === 'retry') await retry();
       else if (action === 'upload') { if(engine?.status().loaded&&(engine.status().pending||queuedChanges))await updateNow('local'); }
-      else if (action === 'download') { if(observedRevision!==undefined&&(!engine?.status().loaded||observedRevision!==null&&observedRevision!==engine.status().revision))await updateNow('remote'); }
+      else if (action === 'download') { if(observedRevision!==undefined&&(!engine?.status().loaded||hasNewCloud()))await updateNow('remote'); }
       else if (action === 'sync-now') await updateNow('remote');
       else if (action === 'check-cloud') { if(versionCheck)await versionCheck; await checkCloud(true); if(engine&&!engine.status().pending&&!engine.status().conflict&&observedRevision===engine.status().revision&&!hintError)bridge.toast('Keine neuen Cloud-Änderungen.'); }
       else if (action === 'login') { panel.hidden = false; document.getElementById('cloud-email')?.focus(); }
